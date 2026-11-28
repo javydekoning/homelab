@@ -146,7 +146,7 @@ services:
         url: "https://github.com/javydekoning/homelab"
         target: "_blank"
       - name: "Termix"
-        logo: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/termix.svg"
+        logo: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/termix.png"
         subtitle: "SSH manager"
         url: "https://termix.k8s.javydekoning.com"
         target: "_blank"
