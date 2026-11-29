@@ -36,7 +36,7 @@ spec:
             limits:
               gpu.intel.com/i915: 1
               cpu: 500m
-              memory: 1536Mi
+              memory: 2Gi
           ports:
             - name: http
               containerPort: 5000
