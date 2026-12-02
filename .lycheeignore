@@ -17,3 +17,8 @@ https?://awslabs\.github\.io/mountpoint-s3-csi-driver
 https?://kubernetes-sigs\.github\.io/node-feature-discovery/charts
 https?://anza-labs\.github\.io/charts
 https?://pajikos\.github\.io/home-assistant-helm-chart
+
+# This repo's own GitHub URLs: GitHub intermittently answers lychee's CI
+# requests with 503, failing the build on links that are fine. lychee has no
+# per-URL accepted-status option, so the prefix is excluded outright.
+https?://github\.com/javydekoning/homelab
