@@ -154,7 +154,7 @@ services:
     icon: "fas fa-home"
     items:
       - name: "Home-Assistant"
-        logo: "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/svg/home-assistant.svg"
+        logo: "https://cdn.jsdelivr.net/gh/selfhst/icons/svg/home-assistant.svg"
         subtitle: "Home automation"
         url: "https://hass.k8s.javydekoning.com"
         target: "_blank"
