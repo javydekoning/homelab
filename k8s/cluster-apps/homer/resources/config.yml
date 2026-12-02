@@ -141,7 +141,7 @@ services:
         url: "https://pocket-id.lab.javydekoning.com"
         target: "_blank"
       - name: GitHub Repo
-        logo: "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/svg/github.svg"
+        logo: "https://cdn.simpleicons.org/github/181717"
         subtitle: "Link to homelab repo"
         url: "https://github.com/javydekoning/homelab"
         target: "_blank"
