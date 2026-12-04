@@ -17,7 +17,7 @@ spec:
       containers:
         - name: kromgo
           image: ghcr.io/kashalls/kromgo:latest@sha256:965ecc92d68dc1a4a969397855367bbc70da03227a941ea607b73bb7e0b78fd6
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               name: http

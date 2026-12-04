@@ -22,7 +22,7 @@ spec:
       containers:
         - name: slskd
           image: ghcr.io/slskd/slskd:latest@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
                 name: slskd-envs
