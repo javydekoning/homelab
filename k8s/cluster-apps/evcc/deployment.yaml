@@ -19,6 +19,7 @@ spec:
       containers:
         - name: evcc
           image: evcc/evcc:latest@sha256:71b4eacd8c1c859925d36c6b9400fa5cc93d33fb1da918dee1b72b53c1a3f8ad
+          imagePullPolicy: IfNotPresent
           command:
             - evcc
           ports:
