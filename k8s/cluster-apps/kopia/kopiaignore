@@ -1,0 +1,17 @@
+# Kopia ignore rules for the /config snapshot (gitignore syntax, paths relative
+# to /config). Mounted into the kopia pod at /config/.kopiaignore via the
+# `kopiaignore` ConfigMap; changing this file rolls the pod.
+#
+# Only exclude data that is regenerated automatically. Never exclude SQLite
+# -wal/-shm files: they hold committed data not yet checkpointed into the db.
+
+# Loki chunks/index and Prometheus TSDB (local-path volumes). High churn, low
+# value on restore, and they were over half of every snapshot.
+/k8s-volumes-nvme/*_monitoring_storage-loki-0/
+/k8s-volumes-nvme/*_monitoring_prometheus-kube-prometheus-stack-prometheus-db-*/
+
+# Jellyfin cache (mounted at /cache in the pod)
+/jellyfin/cache/
+
+# Sonarr/Radarr poster and fanart images, re-downloaded on the next refresh
+/*/MediaCover/
