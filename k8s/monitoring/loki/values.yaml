@@ -11,8 +11,18 @@ loki:
         index:
           prefix: loki_index_
           period: 24h
-        object_store: filesystem # we're storing on filesystem so there's no real persistence here.
+        object_store: filesystem # chunks + index live on the singleBinary PVC (local-path)
         schema: v13
+  # Retention is enforced by the compactor running inside the single binary
+  # (the top-level `compactor:` below is the distributed-mode component).
+  # Without it Loki never deletes anything, and local-path doesn't enforce the
+  # PVC size: the volume had grown to 34G on a 10Gi claim.
+  compactor:
+    retention_enabled: true
+    # Required by Loki 3.x when retention is enabled
+    delete_request_store: filesystem
+  limits_config:
+    retention_period: 720h # 30 days; must be a multiple of the 24h index period
 
 deploymentMode: Monolithic
 
@@ -50,11 +60,17 @@ gateway:
   enabled: false
   affinity: null
 
+# Memcached caches are meant for scaled-out Loki; in front of one single-binary
+# instance they mostly reserve memory (~1.8Gi of requests between them).
 chunksCache:
-  connectionLimit: 1024
-  allocatedMemory: 512
+  enabled: false
 resultsCache:
-  connectionLimit: 1024
+  enabled: false
+
+# Self-test DaemonSet that only checks Loki's own write/read path; not useful
+# here, and its logs were being dropped in Alloy anyway.
+lokiCanary:
+  enabled: false
 
 test:
   enabled: false
