@@ -29,7 +29,7 @@ pre_start_hook=#!/usr/bin/bash
   echo 1280 > /proc/sys/fs/inotify/max_user_instances
   echo 196608 > /proc/sys/net/netfilter/nf_conntrack_max
   echo 655360 > /proc/sys/fs/inotify/max_user_watches
-she
+
 # Only used while creating the jail
 distro=debian
 release=trixie
