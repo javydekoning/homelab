@@ -54,6 +54,11 @@ spec:
             - name: backup-source
               mountPath: /config
               readOnly: false
+            # Exclusion rules for the /config snapshot, kept in git (see kopiaignore)
+            - name: kopiaignore
+              mountPath: /config/.kopiaignore
+              subPath: kopiaignore
+              readOnly: true
           resources:
             requests:
               cpu: 10m
@@ -110,3 +115,6 @@ spec:
           hostPath:
             path: /config
             type: DirectoryOrCreate
+        - name: kopiaignore
+          configMap:
+            name: kopiaignore
