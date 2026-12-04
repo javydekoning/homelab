@@ -1,0 +1,66 @@
+---
+# Render every Argo CD app (kustomize build --enable-helm, same tool versions
+# as the Argo CD repo-server) and validate the output with kubeconform.
+# MegaLinter only checks the raw files, so a chart bump that breaks rendering
+# would otherwise pass CI and only fail once Argo syncs it.
+#
+# No `paths:` filter on purpose: a required check that never reports blocks
+# the PR. Add "Kubeconform" to the required checks on main so Renovate
+# automerge waits for it.
+name: Kubeconform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  # kustomize and helm match the Argo CD repo-server. Check with:
+  #   kubectl exec -n argocd deploy/argo-cd-argocd-repo-server -- sh -c 'kustomize version; helm version --short'
+  # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=^kustomize/(?<version>.+)$
+  KUSTOMIZE_VERSION: v5.8.3
+  # renovate: datasource=github-releases depName=helm/helm
+  HELM_VERSION: v4.3.2
+  # renovate: datasource=github-releases depName=yannh/kubeconform
+  KUBECONFORM_VERSION: v0.8.0
+
+jobs:
+  kubeconform:
+    name: Kubeconform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install kustomize, helm and kubeconform
+        run: |
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" |
+            tar -xz -C "$bin" kustomize
+          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" |
+            tar -xz -C "$bin" --strip-components=1 linux-amd64/helm
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" |
+            tar -xz -C "$bin" kubeconform
+          echo "$bin" >>"$GITHUB_PATH"
+
+      - name: Show tool versions
+        run: |
+          kustomize version
+          helm version --short
+          kubeconform -v
+          yq --version
+
+      - name: Render and validate all Argo CD apps
+        env:
+          KUBECONFORM_CACHE: ${{ runner.temp }}/kubeconform-schemas
+        run: scripts/validate-manifests.sh
