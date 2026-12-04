@@ -21,8 +21,10 @@ spec:
           env:
             - name: CONFIG_FILE_PATH
               value: /app/config.yaml
+            # DEBUG logs request bodies (prompts) and model params, which then
+            # land in Loki. Switch back temporarily only when troubleshooting.
             - name: LITELLM_LOG
-              value: DEBUG
+              value: INFO
           envFrom:
             - secretRef:
                 name: litellm-secret
