@@ -1,6 +1,10 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "customManagers:githubActionsVersions"
+  ],
   "helm-values": {
     "managerFilePatterns": ["/(^|/)values\\.yaml$/"]
   },
@@ -8,6 +12,12 @@
     "managerFilePatterns": ["/^k8s/.+\\.yaml$/", "!/(^|/)values\\.yaml$/"]
   },
   "packageRules": [
+    {
+      "description": "docker:pinDigests matches OCI Helm charts too (they use the docker datasource) and overrides the kustomize manager's own pinDigests=false. Helm can't pull a chart by digest, so keep it off for helmCharts.",
+      "matchManagers": ["kustomize"],
+      "matchDepTypes": ["HelmChart"],
+      "pinDigests": false
+    },
     {
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "automerge": true
