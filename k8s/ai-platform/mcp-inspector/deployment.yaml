@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: mcp-inspector
-          image: ghcr.io/modelcontextprotocol/inspector:latest@sha256:3e1d827ce576cb2585a21daefd42282f66af927a3933ed00085f3b5a89e255e5
+          image: ghcr.io/modelcontextprotocol/inspector:latest@sha256:7abcad58fa5cdcf9af6635ef13ee41a2fff95eaa3702a01536ab32e8f9f7cbb3
           ports:
             - containerPort: 6274
               name: client
