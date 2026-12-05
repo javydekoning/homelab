@@ -10,8 +10,13 @@ spec:
     - name: pod-oom.rules
       rules:
         - alert: PodOOMKilled
+          # last_terminated_reason sticks until the container's *next* restart, so on
+          # its own this fires forever after a single old OOM. Only alert when the
+          # container actually restarted recently.
           expr: |
-            kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+            (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+            and on (namespace, pod, container)
+            (increase(kube_pod_container_status_restarts_total[15m]) > 0)
           for: 0m
           labels:
             severity: warning
