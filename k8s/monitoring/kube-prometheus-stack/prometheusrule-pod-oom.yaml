@@ -9,14 +9,15 @@ spec:
   groups:
     - name: pod-oom.rules
       rules:
+        # last_terminated_reason alone stays at 1 until the container terminates
+        # again for some other reason, so a single OOM kept this firing for weeks.
+        # Gate it on when that termination happened: fires on an OOM kill and
+        # clears once the container has gone an hour without another one.
         - alert: PodOOMKilled
-          # last_terminated_reason sticks until the container's *next* restart, so on
-          # its own this fires forever after a single old OOM. Only alert when the
-          # container actually restarted recently.
           expr: |
             (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
             and on (namespace, pod, container)
-            (increase(kube_pod_container_status_restarts_total[15m]) > 0)
+            (time() - kube_pod_container_status_last_terminated_timestamp < 3600)
           for: 0m
           labels:
             severity: warning
@@ -28,3 +29,4 @@ spec:
               - Namespace: {{ $labels.namespace }}
               - Pod: {{ $labels.pod }}
               - Container: {{ $labels.container }}
+              - Clears after 1h without another OOM kill
