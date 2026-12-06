@@ -4,3 +4,9 @@ resources:
   - ns.yaml
   - ingress.yaml
   - external-secret.yaml
+
+configMapGenerator:
+  - name: kopiaignore
+    namespace: kopia
+    files:
+      - kopiaignore

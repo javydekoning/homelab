@@ -9,7 +9,7 @@ spec:
       containers:
         - name: app
           image: app:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports: []
           volumeMounts:
             - name: downloads

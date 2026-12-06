@@ -18,6 +18,14 @@ https?://kubernetes-sigs\.github\.io/node-feature-discovery/charts
 https?://anza-labs\.github\.io/charts
 https?://pajikos\.github\.io/home-assistant-helm-chart
 
+# Templated URLs in the kubeconform workflow/script: the version and schema
+# placeholders (${...}, {{...}}) are filled in at runtime, so the literal URL
+# is never valid.
+https?://github\.com/kubernetes-sigs/kustomize/releases/download/
+https?://get\.helm\.sh/helm-
+https?://github\.com/yannh/kubeconform/releases/download/
+https?://raw\.githubusercontent\.com/datreeio/CRDs-catalog/main/
+
 # This repo's own GitHub URLs: GitHub intermittently answers lychee's CI
 # requests with 503, failing the build on links that are fine. lychee has no
 # per-URL accepted-status option, so the prefix is excluded outright.
