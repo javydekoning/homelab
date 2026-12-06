@@ -24,7 +24,7 @@ spec:
           # stdio->HTTP bridge. mcp-proxy (sparfenyuk/mcp-proxy) is the actively
           # maintained alternative; mcpo and mcp-remote were ruled out (mcpo stalled,
           # mcp-remote runs the opposite direction - HTTP->stdio, not what we need).
-          image: ghcr.io/sparfenyuk/mcp-proxy:latest
+          image: ghcr.io/sparfenyuk/mcp-proxy:latest@sha256:814ab372fdb57c0055b59227f26dfbde9c086b619c937ddf4f3b9337c86b4a89
           command:
             - "sh"
             - "-c"
