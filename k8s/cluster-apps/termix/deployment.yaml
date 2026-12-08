@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: termix
-          image: ghcr.io/lukegus/termix:latest@sha256:8c45ce666f4f06aad27980c64c268e484e8b83a7e8dd2e98cc57f7ce6423c65e
+          image: ghcr.io/lukegus/termix:2.9.1@sha256:79206f0774bc146121c7c4664da2592fa3b482d7bba12da69ed1108ce1d6c68d
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
