@@ -25,3 +25,22 @@ patches:
       - op: add
         path: /metadata/namespace
         value: crowdsec
+  # The agent's credentials live in an emptyDir, so every pod/sandbox restart
+  # re-runs `cscli lapi register --machine <podname>`. The pod name doesn't
+  # change, LAPI answers 403 "user already exist" and the init container loops.
+  # Register under a unique name per start; LAPI's agents_autodelete
+  # (values.yaml) garbage-collects the old entries.
+  - target:
+      kind: DaemonSet
+      name: crowdsec-agent
+    patch: |-
+      - op: test
+        path: /spec/template/spec/initContainers/0/name
+        value: wait-for-lapi-and-register
+      - op: replace
+        path: /spec/template/spec/initContainers/0/command/2
+        value: >-
+          until nc "$LAPI_HOST" "$LAPI_PORT" -z; do echo waiting for lapi to start; sleep 5; done;
+          ln -s /staging/etc/crowdsec /etc/crowdsec &&
+          cscli lapi register --machine "$USERNAME-$(date +%s)" -u "$LAPI_URL" --token "$REGISTRATION_TOKEN" &&
+          cp /etc/crowdsec/local_api_credentials.yaml /tmp_config/local_api_credentials.yaml

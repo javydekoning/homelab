@@ -10,6 +10,12 @@ config:
           allowed_ranges:
             - "127.0.0.1/32"
             - "10.42.0.0/16" # k3s pod CIDR
+    db_config:
+      flush:
+        # Agents re-register under a new name on every restart (see kustomization.yaml);
+        # drop machines whose heartbeat is older than a day.
+        agents_autodelete:
+          login_password: 24h
 
 secrets:
   externalSecret:
