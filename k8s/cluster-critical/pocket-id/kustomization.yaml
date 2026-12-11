@@ -15,3 +15,6 @@ resources:
   - namespace.yaml
   - volume.yaml
   - external-secret.yaml
+
+patches:
+  - path: statefulset-patch.yaml

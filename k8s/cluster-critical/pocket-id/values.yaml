@@ -40,3 +40,14 @@ ingress:
 
 secret:
   create: false
+
+pocketID:
+  image:
+    # v3 is a one-way upgrade (restore a v2 backup to roll back). The anza-labs
+    # chart still ships v2, so the tag is overridden here.
+    tag: "v3.0.0"
+  # v3 runs as 65532 by default and no longer chowns its data. The existing
+  # data on the PV is owned by 1000:1000 (v2's PUID/PGID), so keep running as that.
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 1000

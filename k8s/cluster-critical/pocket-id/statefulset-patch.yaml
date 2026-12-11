@@ -1,0 +1,19 @@
+# v3 needs a writable, exec-capable /app/cache (GeoLite data, default profile
+# pictures). It's regenerated on start, so an emptyDir is enough. The chart has
+# no extraVolumes option, hence the patch.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+spec:
+  template:
+    spec:
+      containers:
+        - name: pocket-id
+          volumeMounts:
+            - name: cache
+              mountPath: /app/cache
+      volumes:
+        - name: cache
+          emptyDir: {}
