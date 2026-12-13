@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: evcc
-          image: evcc/evcc:latest@sha256:71b4eacd8c1c859925d36c6b9400fa5cc93d33fb1da918dee1b72b53c1a3f8ad
+          image: evcc/evcc:latest@sha256:22e4fa39d341002b0e6428702c58f0cc61f124bd53b160222aeecad2634f3e08
           imagePullPolicy: IfNotPresent
           command:
             - evcc
