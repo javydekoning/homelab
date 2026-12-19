@@ -28,7 +28,11 @@ spec:
     metadata:
       name: "{{ path.basename }}"
       annotations:
-        argocd.argoproj.io/manifest-generate-paths: "{{ path }}"
+        # Relative paths resolve against spec.source.path, so "." is the app's
+        # own directory. "{{ path }}" pointed at <path>/<path>, which never
+        # changes, so Argo CD kept reusing stale cached manifests and silently
+        # skipped new commits.
+        argocd.argoproj.io/manifest-generate-paths: "."
         argocd.argoproj.io/compare-options: ServerSideDiff=true
     spec:
       project: default
