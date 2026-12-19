@@ -5,7 +5,7 @@ namespace: traefik-external
 helmCharts:
   - name: traefik
     repo: https://traefik.github.io/charts
-    version: 43.2.0
+    version: 43.3.1
     releaseName: traefik-external
     namespace: traefik-external
     valuesFile: values.yaml
