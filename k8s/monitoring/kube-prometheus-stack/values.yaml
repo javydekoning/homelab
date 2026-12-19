@@ -105,6 +105,20 @@ grafana:
 
   envFromSecret: grafana-oidc
 
+  # k8s-sidecar 2.x starts a health server on HEALTH_PORT (default 8080). The
+  # chart only sets a per-sidecar port for the init-container variants, so the
+  # long-running dashboard + datasource sidecars both grab 8080 and the second
+  # one fails with "[Errno 98] Address in use". Mirror the chart's init ports.
+  # Upstream: https://github.com/grafana-community/helm-charts/issues/1124
+  # (fix PR #1095) — drop this override once the chart sets HEALTH_PORT itself.
+  sidecar:
+    dashboards:
+      env:
+        HEALTH_PORT: "8084"
+    datasources:
+      env:
+        HEALTH_PORT: "8082"
+
   grafana.ini:
     server:
       root_url: https://grafana.k8s.javydekoning.com
