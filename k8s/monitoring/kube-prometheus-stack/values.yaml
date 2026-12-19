@@ -23,12 +23,30 @@ alertmanager:
             chat_id: -5135920065
             parse_mode: "HTML"
             message: '{{ template "telegram.homelab.message" . }}'
+    # Daily maintenance window: the gateway (DNS, UniFi Protect) and other
+    # infra patch and restart between 03:00 and 04:00, so everything that
+    # depends on them logs errors. Runs to 04:30 because a restart late in the
+    # hour keeps erroring a few minutes past 04:00 and AppLogErrors keeps
+    # firing for 15m after the last error. Alerts still firing when the window
+    # ends are sent then.
+    time_intervals:
+      - name: maintenance-window
+        time_intervals:
+          - times:
+              - start_time: "03:00"
+                end_time: "04:30"
+            location: Europe/Amsterdam
     route:
       receiver: default
       routes:
         - receiver: "null"
           matchers:
             - alertname =~ "InfoInhibitor|Watchdog"
+        # Catch-all so the maintenance mute applies to every alert; Alertmanager
+        # doesn't allow mute_time_intervals on the root route itself.
+        - receiver: default
+          mute_time_intervals:
+            - maintenance-window
 
   # Custom Telegram template: concise format to stay under Telegram's 4096-char limit.
   # The default __text_alert_list dumps all labels + full annotations, which overflows.
