@@ -5,8 +5,14 @@ metadata:
   namespace: default
 spec:
   schedule: "*/1 * * * *"
+  # One run at a time; keep only the last few pods (a failure used to leave one Error pod per minute)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 3600
       template:
         metadata:
           labels:
@@ -16,7 +22,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: ddns-route53
-              image: ghcr.io/crazy-max/ddns-route53:latest@sha256:35c47aca179a81c7eaee7ae0be909a3e50695860fd41be0281e0712dbb072b17
+              image: ghcr.io/crazy-max/ddns-route53:3.0.0@sha256:35c47aca179a81c7eaee7ae0be909a3e50695860fd41be0281e0712dbb072b17
               imagePullPolicy: IfNotPresent
               envFrom:
                 - configMapRef:
