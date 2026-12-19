@@ -7,6 +7,8 @@ https?://([a-z0-9-]+\.)*javydekoning\.com
 # Cluster-internal addresses, resolvable only from inside the cluster.
 https?://([a-z0-9-]+\.)*svc\.cluster\.local
 https?://kubernetes\.default\.svc
+# Short-form <service>.<namespace> names (no .svc.cluster.local suffix).
+https?://[a-z0-9-]+\.monitoring[:/]
 https?://loki:
 https?://0\.0\.0\.0
 
