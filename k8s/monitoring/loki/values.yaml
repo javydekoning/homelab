@@ -23,6 +23,21 @@ loki:
     delete_request_store: filesystem
   limits_config:
     retention_period: 720h # 30 days; must be a multiple of the 24h index period
+  # Log-based alerting: the ruler (part of -target=all) evaluates LogQL rules
+  # from ConfigMaps labelled `loki_rule` (synced by the loki-sc-rules sidecar,
+  # see `sidecar.rules` below) and sends alerts to kube-prometheus-stack's
+  # Alertmanager. Rules live in ./rules/.
+  rulerConfig:
+    alertmanager_url: http://kube-prometheus-stack-alertmanager.monitoring:9093
+    # Exposes the rules API so Grafana lists them as data-source-managed rules
+    enable_api: true
+    storage:
+      type: local
+      local:
+        directory: /rules
+    # Scratch dir for temporary rule files. Defaults to /rules, which would
+    # collide with the directory the rules are read from.
+    rule_path: /tmp/rules-scratch
 
 deploymentMode: Monolithic
 
@@ -71,6 +86,12 @@ resultsCache:
 # here, and its logs were being dropped in Alloy anyway.
 lokiCanary:
   enabled: false
+
+# The local ruler reads rules from <directory>/<tenant>/. With auth_enabled:
+# false the tenant is "fake", so the sidecar must write rule files there.
+sidecar:
+  rules:
+    folder: /rules/fake
 
 test:
   enabled: false
