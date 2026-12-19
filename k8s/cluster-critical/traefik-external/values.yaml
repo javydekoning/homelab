@@ -50,5 +50,9 @@ providers:
     namespaces:
       - traefik-external
   kubernetesIngress:
+    # Only serve Ingresses of our own class. Both IngressClasses share
+    # controller traefik.io/ingress-controller, so without this the external
+    # Traefik also routes every internal (class `traefik`) Ingress.
+    ingressClass: traefik-external
     publishedService:
       enabled: true
