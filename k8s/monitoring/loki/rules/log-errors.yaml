@@ -1,0 +1,28 @@
+groups:
+  - name: log-errors
+    interval: 1m
+    rules:
+      # One alert per namespace/container that logged any error-level line.
+      #
+      # Uses Loki's detected_level, which every stream gets at ingestion: it
+      # takes an explicit `level` label when Alloy sets one (see
+      # monitoring/alloy/config.alloy) and otherwise detects the level from the
+      # line itself. New apps are covered automatically. To fix a misdetected
+      # app, add an Alloy level stage; to silence harmless errors, drop or
+      # relabel them in Alloy, or exclude the namespace here.
+      #
+      # No `for`: fires within a minute of the first error. The 15m window
+      # keeps it firing until 15 minutes after the last error, so intermittent
+      # errors don't flap between firing and resolved.
+      - alert: AppLogErrors
+        expr: |
+          sum by (namespace, container) (
+            count_over_time({namespace=~".+"} | detected_level=~"error|critical|fatal" [15m])
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "🟠 {{ $labels.namespace }}/{{ $labels.container }}: {{ $value }} error log lines in the last 15m"
+          description: |
+            Find the lines in Grafana Explore (Loki):
+            {namespace="{{ $labels.namespace }}", container="{{ $labels.container }}"} | detected_level=~"error|critical|fatal"

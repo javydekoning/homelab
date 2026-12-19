@@ -10,3 +10,14 @@ helmCharts:
     namespace: monitoring
     valuesFile: values.yaml
     includeCRDs: true
+
+# LogQL alerting rules, picked up by the loki-sc-rules sidecar via the
+# `loki_rule` label (any value).
+configMapGenerator:
+  - name: loki-rules-log-errors
+    options:
+      disableNameSuffixHash: true
+      labels:
+        loki_rule: "true"
+    files:
+      - log-errors.yaml=./rules/log-errors.yaml
