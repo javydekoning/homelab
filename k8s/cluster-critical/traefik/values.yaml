@@ -37,6 +37,11 @@ providers:
     namespaces:
       - traefik
   kubernetesIngress:
+    # Both IngressClasses share controller traefik.io/ingress-controller, so
+    # without this each Traefik processes every Ingress: they fight over
+    # .status ("the object has been modified" errors) and traefik-external
+    # ends up serving internal-only hosts.
+    ingressClass: traefik
     publishedService:
       enabled: true
 

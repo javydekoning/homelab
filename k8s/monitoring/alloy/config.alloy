@@ -190,6 +190,23 @@ loki.process "pod_logs" {
     }
   }
 
+  // traefik / traefik-external: optimistic-concurrency conflicts when writing
+  // Ingress status, e.g. '{"level":"error",...,"error":"failed to update
+  // ingress status ...: Operation cannot be fulfilled on ingresses...: the
+  // object has been modified; please apply your changes to the latest version
+  // and try again","message":"Error while updating ingress status"}'.
+  // Traefik retries on the next sync, so these are harmless. Downgrade to warn
+  // (keeps them searchable) so they don't trigger AppLogErrors.
+  stage.match {
+    selector = `{namespace=~"traefik|traefik-external"} |~ "the object has been modified"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
   // kopia: maintenance-run status output has no level word at all, e.g.
   // 'Finished full maintenance.' / 'GC found 2805 unused contents (1.4 GB)'.
   // Everything this container logs is routine operational status.
