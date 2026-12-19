@@ -3,6 +3,11 @@ kind: Deployment
 metadata:
   name: deployment
 spec:
+  # Only one pod can hold the Zigbee coordinator's serial port. With
+  # RollingUpdate the new pod starts while the old one still holds it and
+  # crashes with "Cannot lock port" until the old pod is gone.
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
