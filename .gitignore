@@ -24,6 +24,9 @@ k8s/**/Chart.lock
 
 # Others
 megalinter-reports/
+# Backups written by MegaLinter's fixers (e.g. dotenv-linter), so its
+# auto-fix commit can't pick them up
+*.bak
 .vagrant/
 .omc/
 .claude/
