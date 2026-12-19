@@ -20,6 +20,16 @@ configs:
       g, admins, role:admin
   params:
     server.insecure: true
+    # `kustomize build --enable-helm` runs `helm pull` into <app>/charts/ inside
+    # the shared repo checkout, but Argo CD treats kustomize builds as side-effect
+    # free and runs them in parallel. After each new commit `git clean -ffdx`
+    # wipes charts/, two builds of the same app both pull the chart, and the
+    # loser fails with "failed to untar: ... already exists". Running one
+    # manifest generation at a time removes that race.
+    reposerver.parallelism.limit: 1
+    # Requests now queue. After a restart ~55 builds run back to back (~2-4 min),
+    # which would exceed the default 60s and surface as ComparisonErrors.
+    controller.repo.server.timeout.seconds: 300
 
 controller:
   replicas: 1
