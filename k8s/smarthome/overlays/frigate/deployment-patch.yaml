@@ -33,9 +33,11 @@ spec:
             capabilities:
               add: ["PERFMON"]
           resources:
+            requests:
+              cpu: 500m
             limits:
               gpu.intel.com/i915: 1
-              cpu: 500m
+              cpu: "2"
               memory: 2Gi
           ports:
             - name: http

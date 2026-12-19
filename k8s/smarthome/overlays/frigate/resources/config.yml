@@ -31,7 +31,12 @@ cameras:
     audio:
       enabled: false
     ffmpeg:
-      hwaccel_args: preset-vaapi
+      # Not preset-vaapi: oprit_640 is 30fps and detect drops it to 5fps, which
+      # trips an iHD bug (dropped surfaces are never synced, the decode status
+      # ring wraps) -> "Failed to sync surface" crashes every few minutes.
+      # QSV syncs every frame. https://github.com/intel/media-driver/issues/2033
+      # Must match the stream codec: switch to preset-intel-qsv-h265 if oprit goes back to h265.
+      hwaccel_args: preset-intel-qsv-h264
       inputs:
         - path: rtsp://127.0.0.1:8554/oprit
           input_args: preset-rtsp-restream
