@@ -13,6 +13,8 @@ systemd_nspawn_user_args=--network-macvlan=enp3s0
   --bind='/mnt/main/downloads/:/downloads'
   --bind='/mnt/nvme/config/:/config'
   --bind=/dev/ttyUSB0
+  --bind-ro=/lib/modules
+  --bind-ro=/boot
 
 # Specify command/script to run on the HOST before starting the jail
 pre_start_hook=#!/usr/bin/bash
