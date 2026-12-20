@@ -2,7 +2,7 @@ groups:
   - name: log-errors
     interval: 1m
     rules:
-      # One alert per namespace/container that logged any error-level line.
+      # One alert per namespace/container that keeps logging error-level lines.
       #
       # Uses Loki's detected_level, which every stream gets at ingestion: it
       # takes an explicit `level` label when Alloy sets one (see
@@ -11,18 +11,31 @@ groups:
       # app, add an Alloy level stage; to silence harmless errors, drop or
       # relabel them in Alloy, or exclude the namespace here.
       #
-      # No `for`: fires within a minute of the first error. The 15m window
-      # keeps it firing until 15 minutes after the last error, so intermittent
-      # errors don't flap between firing and resolved.
+      # Only sustained errors alert. The expression is true while an error
+      # appeared in the last 5m, and `for: 15m` requires that to hold for 15
+      # minutes straight: errors kept coming for 10+ minutes with no 5-minute
+      # gap. A pod restart, or a dependency that's briefly unreachable while it
+      # restarts, logs a burst of errors and then stops, so it never fires.
+      # Restarts themselves are covered by KubePodCrashLooping and failed
+      # one-shot runs by KubeJobFailed (kube-prometheus-stack).
+      #
+      # Don't put `for` on a long window instead: with [15m], a single line
+      # keeps the expression true for 15 minutes and `for` would pass anyway.
+      #
+      # keep_firing_for holds a firing alert through short quiet spells, so
+      # intermittent errors don't flap between firing and resolved. It resolves
+      # about 20m after the last error (5m window + 15m).
       - alert: AppLogErrors
         expr: |
           sum by (namespace, container) (
-            count_over_time({namespace=~".+"} | detected_level=~"error|critical|fatal" [15m])
+            count_over_time({namespace=~".+"} | detected_level=~"error|critical|fatal" [5m])
           ) > 0
+        for: 15m
+        keep_firing_for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "🟠 {{ $labels.namespace }}/{{ $labels.container }}: {{ $value }} error log lines in the last 15m"
+          summary: "🟠 {{ $labels.namespace }}/{{ $labels.container }}: logging errors for 15m+ ({{ $value }} in the last 5m)"
           description: |
             Find the lines in Grafana Explore (Loki):
             {namespace="{{ $labels.namespace }}", container="{{ $labels.container }}"} | detected_level=~"error|critical|fatal"
