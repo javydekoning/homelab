@@ -10,6 +10,11 @@ spec:
     spec:
       containers:
         - name: app
+          # The config ConfigMap is mounted outside /mosquitto: the image's
+          # entrypoint runs 'chown -R mosquitto /mosquitto' as root, which
+          # fails on a read-only ConfigMap mount. Same command as the image's
+          # CMD, pointed at the new path.
+          args: ["/usr/sbin/mosquitto", "-c", "/etc/mosquitto/mosquitto.conf"]
           securityContext:
             privileged: true
           ports:
@@ -22,12 +27,8 @@ spec:
               mountPath: /mosquitto/data
               subPath: mosquitto
             - name: config
-              mountPath: /mosquitto/config/
-            - name: log
-              mountPath: /mosquitto/log
+              mountPath: /etc/mosquitto/
       volumes:
         - name: config
           configMap:
             name: mosquitto-configmap
-        - name: log
-          emptyDir: {}
