@@ -17,6 +17,11 @@ spec:
         - name: app
           securityContext:
             privileged: true
+          # TZ for the log timestamps (the smarthome base doesn't load
+          # env-configmap).
+          envFrom:
+            - configMapRef:
+                name: env-configmap
           ports:
             - name: http
               containerPort: 8080
