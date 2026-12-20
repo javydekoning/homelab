@@ -49,10 +49,3 @@ spec:
               secretRef:
                 name: mcp-gateway-secret
                 key: NUTRITRACE_MCP_API_KEY
-      # Karakeep is a stdio-only MCP server, wrapped by SuperGateway to expose
-      # streamable HTTP. Selected by label from its Service in this namespace.
-      - name: karakeep
-        selector:
-          services:
-            matchLabels:
-              app: mcp-karakeep
