@@ -17,6 +17,7 @@ configMapGenerator:
       - PUID=911
       - PGID=911
       - TZ=Europe/Amsterdam
+      - SONARR__LOG__CONSOLEFORMAT=Clef
 
 namePrefix: sonarr-1080-
 
