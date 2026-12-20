@@ -467,9 +467,17 @@ loki.process "pod_logs" {
   // freshrss: Apache httpd + mod_auth_openidc + FreshRSS's own syslog-style app log.
   // 1) Apache error-log style: '[Thu Aug 27 11:45:52.407872 2026] [auth_openidc:warn] [pid ...] message'
   // 2) Apache access log: '<ip> - - [ts] "<method> <path> HTTP/1.1" <status> ... "kube-probe/1.36"'
-  //    (drop kube-probe health-check noise, it's not useful signal)
-  // 3) FreshRSS's own app log via syslog, e.g. 'FreshRSS[379]: FreshRSS SimplePie uses cache for ...'
-  //    No level word at all, so tag static info.
+  //    (kube-probe health checks are dropped cluster-wide above)
+  // 3) FreshRSS's own messages via syslog ('FreshRSS[379]: ...'), copied to stderr by
+  //    openlog(LOG_PERROR). The syslog priority isn't printed, so map by message:
+  //    - Minz_Log ('[user] [date] [warning] --- msg'): carries its level and is
+  //      filtered by log_level (production default: warning and up).
+  //    - direct syslog() calls that bypass log_level, gated by the
+  //      simplepie_syslog_enabled setting: 'FreshRSS SimplePie GET 304 <url>' (level
+  //      from the HTTP status, 0 = network failure, so failing feeds stand out),
+  //      'FreshRSS GET html <url>' (info), '... uses cache for <url>' and
+  //      'FreshRSS_DatabaseDAO::x notice:/warning:' (both logged at debug), and
+  //      'FreshRSS Fatal error! ...' (logged at info, but it is one).
   stage.match {
     selector = "{namespace=\"freshrss\", container=\"freshrss\"}"
 
@@ -493,6 +501,37 @@ loki.process "pod_logs" {
       stage.regex {
         expression = `^\S+ - - \[[^\]]+\] "[^"]*" (?P<status>\d+) \d+ "[^"]*" "(?P<agent>[^"]*)"`
       }
+
+      stage.static_labels {
+        values = {
+          level = "info",
+        }
+      }
+    }
+
+    stage.match {
+      selector = `{namespace="freshrss", container="freshrss"} |~ "^FreshRSS\\[\\d+\\]: "`
+
+      stage.regex {
+        expression = `^FreshRSS\[\d+\]: (?:\[[^\]]*\] \[[^\]]*\] \[(?P<minz>\w+)\] --- |FreshRSS SimplePie GET (?P<fetch_status>\d+) |FreshRSS (?:SimplePie )?(?P<cache>uses cache for) |FreshRSS (?P<fatal>Fatal error!)|FreshRSS_\w+::\w+ (?P<dao>notice|warning): )`
+      }
+
+      stage.template {
+        source = "level"
+        template = `{{ if .fatal }}critical{{ else if or .cache .dao }}debug{{ else if .fetch_status }}{{ if eq .fetch_status "0" }}warn{{ else if hasPrefix "5" .fetch_status }}error{{ else if hasPrefix "4" .fetch_status }}warn{{ else }}info{{ end }}{{ else if eq .minz "error" }}error{{ else if eq .minz "warning" }}warn{{ else if eq .minz "debug" }}debug{{ else }}info{{ end }}`
+      }
+
+      stage.labels {
+        values = {
+          level = "",
+        }
+      }
+    }
+
+    // 4) Docker entrypoint output on every start: FRESHRSS_INSTALL/FRESHRSS_USER
+    //    re-run the install scripts, which report that nothing changed.
+    stage.match {
+      selector = `{namespace="freshrss", container="freshrss"} |~ "^(Enabling module |FreshRSS seems to be already installed|Please use .\\./cli/reconfigure\\.php|ℹ️ FreshRSS )"`
 
       stage.static_labels {
         values = {
