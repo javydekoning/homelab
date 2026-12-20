@@ -100,13 +100,30 @@ loki.process "pod_logs" {
     }
   }
 
-  // klog-formatted apps (standard Go klog prefix), e.g.
-  // 'I0827 11:28:43.094395 1 nfd-worker.go:785] "feature discovery completed"'
-  // First letter is the level: I/W/E/F (info/warn/error/fatal). One shared rule
-  // covering every namespace using this format - add more via the alternation
-  // below rather than duplicating the block.
+  // ---------------------------------------------------------------------------
+  // Cluster-wide stages. These match on the shape of the line rather than on a
+  // namespace, so new apps are covered automatically. Per-app stages further
+  // down run later and can override the level set here.
+  // ---------------------------------------------------------------------------
+
+  // Blank / whitespace-only lines: separators inside stack traces and banners.
+  stage.drop {
+    expression = "^\\s*$"
+  }
+
+  // kubelet's error text when a container's log file is already gone (the
+  // container restarted or was removed). Not app output.
+  stage.drop {
+    expression = "^(unable to retrieve container logs for |failed to try resolving symlinks in path \"/var/log/pods/)"
+  }
+
+  // klog, e.g. 'I0827 11:28:43.094395 1 nfd-worker.go:785] "feature discovery completed"'
+  // (cert-manager, kube-state-metrics, metrics-server, local-path-provisioner,
+  // node-feature-discovery, client-go inside Alloy, ...). First letter is the
+  // level: I/W/E/F (info/warn/error/fatal). Matching on the line shape covers
+  // every klog app, so don't add per-namespace selectors here.
   stage.match {
-    selector = `{namespace=~"node-feature-discovery|intel-device-plugins|mount-s3"}`
+    selector = `{cluster="default"} |~ "^[IWEF]\\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d{6}\\s+\\d+ "`
 
     stage.regex {
       expression = `^(?P<level>[IWEF])\d{4}`
@@ -123,6 +140,70 @@ loki.process "pod_logs" {
       }
     }
   }
+
+  // Go runtime panics bypass every app logger, and 'panic:' isn't a level word
+  // Loki recognizes. The goroutine dump lines that follow stay unknown.
+  stage.match {
+    selector = `{cluster="default"} |~ "^panic: "`
+
+    stage.static_labels {
+      values = {
+        level = "critical",
+      }
+    }
+  }
+
+  // linuxserver.io / s6 init banner: box-drawing lines, '[ls.io-init] done.',
+  // '[custom-init] ...'. Printed by the image's init system, not the app.
+  stage.match {
+    selector = `{cluster="default"} |~ "^([─│]|\\[(ls\\.io-init|custom-init|migrations|mod-init|env-init)\\])"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // HTTP access logs: nginx/apache 'combined' ('IP - user [ts] "req" status ...')
+  // and lighttpd's 'IP vhost - [ts] ...' both have three fields before the
+  // timestamp. Level comes from the status class: 5xx error, 4xx warn, else info.
+  stage.match {
+    selector = `{cluster="default"} |~ "^\\S+ \\S+ \\S+ \\[[^\\]]+\\] \"[^\"]*\" \\d{3} "`
+
+    stage.regex {
+      expression = `^\S+ \S+ \S+ \[[^\]]+\] "[^"]*" (?P<status_class>\d)\d\d `
+    }
+
+    stage.template {
+      source = "level"
+      template = `{{ if eq .status_class "5" }}error{{ else if eq .status_class "4" }}warn{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // nginx startup chatter: error-log lines at notice/info
+  // ('2026/12/19 20:38:35 [notice] 1#1: start worker process 27'; 'notice' isn't
+  // a level word Loki recognizes) and the official image's entrypoint scripts
+  // ('/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh').
+  stage.match {
+    selector = `{cluster="default"} |~ "^(\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} \\[(notice|info)\\] \\d+#\\d+: |/docker-entrypoint(\\.sh|\\.d/[^:]+): )"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Per-app stages
+  // ---------------------------------------------------------------------------
 
   // jellyfin: two log formats in one container.
   // 1) '[14:06:07] [INF] [35] Emby.Server...: message' (Emby/Jellyfin server log)
@@ -431,6 +512,55 @@ loki.process "pod_logs" {
     stage.template {
       source = "level"
       template = `{{ if eq .sev "D" }}debug{{ else if eq .sev "I" }}info{{ else if eq .sev "W" }}warn{{ else if eq .sev "E" }}error{{ else if eq .sev "F" }}critical{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // qbittorrent: the image symlinks qBittorrent's file logger to stdout. The
+  // format '(N) 2026-12-19T20:37:57 - message' is hard-coded (no JSON option);
+  // the letter is the type: N normal, I info, W warning, C critical.
+  stage.match {
+    selector = "{namespace=\"qbittorrent\", container=\"qbittorrent\"}"
+
+    stage.regex {
+      expression = `^\((?P<lvl>[NIWC])\) `
+    }
+
+    stage.template {
+      source = "level"
+      template = `{{ if eq .lvl "W" }}warn{{ else if eq .lvl "C" }}critical{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // Sonarr/Radarr/Prowlarr: console logs are CLEF JSON (<APP>__LOG__CONSOLEFORMAT=Clef
+  // in each dvr overlay), which keeps exceptions inside the line ('@x') instead
+  // of one unleveled line per stack frame. The level is in '@l' (Trace, Debug,
+  // Info, Warn, Error, Fatal), a key Loki doesn't read, so map it here.
+  // '@l' must be quoted: bare '@' is JMESPath's current-node operator.
+  // Non-JSON lines (the linuxserver init banner) are handled above.
+  stage.match {
+    selector = `{namespace="dvr", container=~"sonarr.*|radarr.*|prowlarr"} |~ "^\\{"`
+
+    stage.json {
+      expressions = {
+        level = "\"@l\"",
+      }
+    }
+
+    stage.template {
+      source = "level"
+      template = "{{ ToLower .Value }}"
     }
 
     stage.labels {
