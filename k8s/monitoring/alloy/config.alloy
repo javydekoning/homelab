@@ -393,17 +393,29 @@ loki.process "pod_logs" {
     }
   }
 
-  // frigate: two log formats in one container.
+  // frigate: several services in one container, each line prefixed by s6's
+  // '<date> <time>  ' (two spaces), except s6-rc's own 'service ...' lines.
   // 1) nginx-style access log, incl. noisy empty-request 400s from health probes.
   // 2) frigate's own '[2026-08-27 09:19:51] frigate.video ERROR : message' format.
+  // 3) go2rtc: '19:44:59.547 INF [webrtc] listen ...' (zerolog console levels).
+  // 4) Python tracebacks, e.g. the '--- Logging error ---' block Python prints when
+  //    frigate's log queue is already gone at shutdown.
   stage.match {
     selector = "{namespace=\"smarthome\", container=\"frigate\"}"
 
-    // Access log line: '<ip> - - [ts] "<method> <path> HTTP/1.1" <status> ...'
-    // Note: lines carry a leading per-line ingestion timestamp before the
-    // actual content, so selectors/regexes must NOT anchor with ^.
+    // Fold tracebacks into the entry they belong to. A new entry is a line
+    // without the s6 prefix (s6-rc, nginx error log) or a prefixed line whose
+    // content starts with [ { / a digit, a lowercase letter or '--- '.
+    // Continuation lines are indented, blank or start uppercase: 'Traceback',
+    // 'XxxError:', 'During handling ...', 'Call stack:', 'Message:', 'Arguments:'.
+    // Over 7 days, no other uppercase-first frigate lines were seen.
+    stage.multiline {
+      firstline = `^(\S+ \S+  ([\[{/\da-z]|--- )|[^\d]|\d{4}/)`
+    }
+
+    // Access log line: '<s6 prefix>  <ip> - - [ts] "<method> <path> HTTP/1.1" <status> ...'
     stage.match {
-      selector = `{namespace="smarthome", container="frigate"} |~ "\\S+ - - \\["`
+      selector = `{namespace="smarthome", container="frigate"} |~ "^\\S+ \\S+  \\S+ - - \\["`
 
       stage.regex {
         expression = `\S+ - - \[[^\]]+\] "(?P<method>[^"]*)" (?P<status>\d+) `
@@ -424,7 +436,7 @@ loki.process "pod_logs" {
 
     // Frigate's own logger line: '[2026-08-27 09:19:51] frigate.video ERROR : message'
     stage.match {
-      selector = `{namespace="smarthome", container="frigate"} |~ "\\[\\d{4}-"`
+      selector = `{namespace="smarthome", container="frigate"} |~ "^\\S+ \\S+  \\[\\d{4}-"`
 
       stage.regex {
         expression = `\[[^\]]+\]\s+\S+\s+(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL)\s*:`
@@ -433,6 +445,54 @@ loki.process "pod_logs" {
       stage.labels {
         values = {
           level = "",
+        }
+      }
+    }
+
+    // go2rtc: 'HH:MM:SS.mmm LVL ...' with zerolog's three-letter levels, which
+    // Loki doesn't recognize ('INF'), or misreads ('WRN ... error=EOF' -> error).
+    stage.match {
+      selector = `{namespace="smarthome", container="frigate"} |~ "^\\S+ \\S+  \\d{2}:\\d{2}:\\d{2}\\.\\d{3} [A-Z]{3} "`
+
+      stage.regex {
+        expression = `^\S+ \S+  \d{2}:\d{2}:\d{2}\.\d{3} (?P<lvl>TRC|DBG|INF|WRN|ERR|FTL|PNC) `
+      }
+
+      stage.template {
+        source = "level"
+        template = `{{ if eq .lvl "TRC" }}trace{{ else if eq .lvl "DBG" }}debug{{ else if eq .lvl "WRN" }}warn{{ else if eq .lvl "ERR" }}error{{ else if eq .lvl "FTL" }}fatal{{ else if eq .lvl "PNC" }}critical{{ else }}info{{ end }}`
+      }
+
+      stage.labels {
+        values = {
+          level = "",
+        }
+      }
+    }
+
+    // go2rtc's last line on shutdown: 'exit with signal: terminated'.
+    stage.match {
+      selector = `{namespace="smarthome", container="frigate"} |~ "^\\S+ \\S+  exit with signal: "`
+
+      stage.static_labels {
+        values = {
+          level = "info",
+        }
+      }
+    }
+
+    // '--- Logging error ---' block, folded into one entry by the multiline
+    // stage above. Python's logging.Handler.handleError prints it when a record
+    // can't be delivered: at shutdown frigate's multiprocessing log queue is
+    // already gone, so late records (aiohttp 'Unclosed client session', asyncio
+    // 'Task was destroyed but it is pending!') fail with FileNotFoundError.
+    // Harmless shutdown noise, not an app error.
+    stage.match {
+      selector = `{namespace="smarthome", container="frigate"} |~ "^\\S+ \\S+  --- Logging error ---"`
+
+      stage.static_labels {
+        values = {
+          level = "warn",
         }
       }
     }
