@@ -22,16 +22,17 @@ groups:
       # Don't put `for` on a long window instead: with [15m], a single line
       # keeps the expression true for 15 minutes and `for` would pass anyway.
       #
-      # keep_firing_for holds a firing alert through short quiet spells, so
-      # intermittent errors don't flap between firing and resolved. It resolves
-      # about 20m after the last error (5m window + 15m).
+      # Resolves about 5m after the last error. Errors that stop for 5+ minutes
+      # and come back resolve and re-fire, but each re-fire needs another 15m
+      # of errors. No keep_firing_for: Loki's ruler parses it but drops it
+      # (its RuleDesc proto has no such field, grafana/loki#13657), and
+      # emulating it with offset windows replayed noisier on 7d of logs.
       - alert: AppLogErrors
         expr: |
           sum by (namespace, container) (
             count_over_time({namespace=~".+"} | detected_level=~"error|critical|fatal" [5m])
           ) > 0
         for: 15m
-        keep_firing_for: 15m
         labels:
           severity: warning
         annotations:

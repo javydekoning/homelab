@@ -27,7 +27,7 @@ alertmanager:
     # infra patch and restart between 03:00 and 04:00, so everything that
     # depends on them logs errors. Runs to 04:30 because a restart late in the
     # hour keeps erroring a few minutes past 04:00 and AppLogErrors keeps
-    # firing for about 20m after the last error. Alerts still firing when the
+    # firing for about 5m after the last error. Alerts still firing when the
     # window ends are sent then.
     time_intervals:
       - name: maintenance-window
