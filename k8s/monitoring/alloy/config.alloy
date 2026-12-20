@@ -153,10 +153,28 @@ loki.process "pod_logs" {
     }
   }
 
-  // linuxserver.io / s6 init banner: box-drawing lines, '[ls.io-init] done.',
-  // '[custom-init] ...'. Printed by the image's init system, not the app.
+  // linuxserver.io / s6 init banner, printed by the image's init system, not
+  // the app: box-drawing and ASCII-logo lines, 'Brought to you by linuxserver.io',
+  // donate links, 'User UID:    911', 'Linuxserver.io version: ...', and
+  // '[ls.io-init] done.' / '[custom-init] ...'. Lines from the Kubernetes API
+  // keep their trailing newline and RE2's '$' doesn't match before it, so
+  // end-anchored alternatives use '\s*$'.
   stage.match {
-    selector = `{cluster="default"} |~ "^([─│]|\\[(ls\\.io-init|custom-init|migrations|mod-init|env-init)\\])"`
+    selector = `{cluster="default"} |~ "^([─│]| *[█╗║╔╝╚═]| *Brought to you by linuxserver\\.io\\s*$|To support (the app dev\\(s\\)|LSIO projects) visit:\\s*$|https://www\\.linuxserver\\.io/donate/\\s*$|GID/UID\\s*$|User [UG]ID: +\\d+\\s*$|Linuxserver\\.io version: |Build-date: |\\[(ls\\.io-init|custom-init|migrations|mod-init|env-init)\\])"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // The banner's per-app donate line ('Sonarr: https://sonarr.tv/donate').
+  // Scoped to dvr, the only namespace running linuxserver images, and to a
+  // single capitalized word, so app output like 'FeedUrl: https://...' or
+  // 'Error: https://...' elsewhere isn't caught.
+  stage.match {
+    selector = `{namespace="dvr"} |~ "^[A-Z][a-z]+: https://\\S+\\s*$"`
 
     stage.static_labels {
       values = {
