@@ -26,7 +26,11 @@ spec:
               mountPath: /config/
       containers:
         - name: app
+          # env-configmap: TZ for the log and snapshot timestamps (the
+          # smarthome base doesn't load it). Recordings stay in UTC folders.
           envFrom:
+            - configMapRef:
+                name: env-configmap
             - secretRef:
                 name: frigate-secrets
           securityContext:

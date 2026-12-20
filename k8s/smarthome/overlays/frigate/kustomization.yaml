@@ -34,6 +34,10 @@ patches:
       name: deployment
 
 configMapGenerator:
+  - name: env-configmap
+    namespace: smarthome
+    literals:
+      - TZ=Europe/Amsterdam
   - name: frigate-configmap
     files:
       - config.yml=./resources/config.yml
