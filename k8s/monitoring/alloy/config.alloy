@@ -438,6 +438,32 @@ loki.process "pod_logs" {
     }
   }
 
+  // mosquitto: broker log on stdout as '<timestamp>: message' (log_dest stdout
+  // in smarthome/overlays/mosquitto/resources/mosquitto.conf). Mosquitto can't
+  // print the level: it only uses it for syslog priority and $SYS topics. By
+  // convention (2.0.23 source) error messages start with 'Error', 'Connection
+  // Refused:', 'Failed', 'Load error:' or 'Out of memory.', and warnings with
+  // 'Warning:'. Everything else is notice/information (connects, disconnects,
+  // autosave).
+  stage.match {
+    selector = "{namespace=\"smarthome\", container=\"mosquitto\"}"
+
+    stage.regex {
+      expression = `^\S+: (?P<msg_type>Error|Connection Refused:|Failed|Load error:|Out of memory\.|Warning:)`
+    }
+
+    stage.template {
+      source = "level"
+      template = `{{ if eq .msg_type "Warning:" }}warn{{ else if .msg_type }}error{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
   // freshrss: Apache httpd + mod_auth_openidc + FreshRSS's own syslog-style app log.
   // 1) Apache error-log style: '[Thu Aug 27 11:45:52.407872 2026] [auth_openidc:warn] [pid ...] message'
   // 2) Apache access log: '<ip> - - [ts] "<method> <path> HTTP/1.1" <status> ... "kube-probe/1.36"'
