@@ -1,0 +1,27 @@
+groups:
+  - name: log-unknown-level
+    # The 24h window scans a full day of logs on every evaluation, so this
+    # group runs every 10m instead of every minute. That's plenty for a
+    # day-long window.
+    interval: 10m
+    rules:
+      # One alert per namespace/pod that logged lines Loki couldn't assign a
+      # level to (detected_level="unknown"). AppLogErrors never sees those
+      # lines, so real errors in them go unnoticed. Fix it with a level stage
+      # in monitoring/alloy/config.alloy that sets `level` for the app's log
+      # format.
+      #
+      # No `for`: fires on the first evaluation that finds such a line, and
+      # keeps firing until 24h after the last one.
+      - alert: AppLogUnknownLevel
+        expr: |
+          sum by (namespace, pod) (
+            count_over_time({namespace=~".+"} | detected_level="unknown" [24h])
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "🟠 {{ $labels.namespace }}/{{ $labels.pod }}: {{ $value }} log lines with unknown level in the last 24h"
+          description: |
+            Find the lines in Grafana Explore (Loki):
+            {namespace="{{ $labels.namespace }}", pod="{{ $labels.pod }}"} | detected_level="unknown"

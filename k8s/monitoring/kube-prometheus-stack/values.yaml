@@ -50,21 +50,34 @@ alertmanager:
 
   # Custom Telegram template: concise format to stay under Telegram's 4096-char limit.
   # The default __text_alert_list dumps all labels + full annotations, which overflows.
+  # Each section lists at most 10 alerts. Telegram rejects an oversized message
+  # outright, which would drop every alert in the namespace group, and per-pod
+  # alerts like AppLogUnknownLevel can put dozens in one group.
   templateFiles:
     homelab.tmpl: |-
       {{ define "telegram.homelab.message" -}}
       {{- if gt (len .Alerts.Firing) 0 -}}
       🔥 <b>Firing ({{ len .Alerts.Firing }})</b>
-      {{ range .Alerts.Firing -}}
+      {{ range $i, $alert := .Alerts.Firing -}}
+      {{ if lt $i 10 -}}
       • <b>{{ .Labels.alertname }}</b>{{ if .Labels.severity }} [{{ .Labels.severity }}]{{ end }}{{ if .Labels.namespace }} — {{ .Labels.namespace }}{{ end }}
       {{- if .Annotations.summary }}
         {{ .Annotations.summary }}{{ end }}
       {{ end -}}
+      {{ end -}}
+      {{ if gt (len .Alerts.Firing) 10 -}}
+      …and {{ len (slice .Alerts.Firing 10) }} more
+      {{ end -}}
       {{- end -}}
       {{- if gt (len .Alerts.Resolved) 0 -}}
       ✅ <b>Resolved ({{ len .Alerts.Resolved }})</b>
-      {{ range .Alerts.Resolved -}}
+      {{ range $i, $alert := .Alerts.Resolved -}}
+      {{ if lt $i 10 -}}
       • <b>{{ .Labels.alertname }}</b>{{ if .Labels.namespace }} — {{ .Labels.namespace }}{{ end }}
+      {{ end -}}
+      {{ end -}}
+      {{ if gt (len .Alerts.Resolved) 10 -}}
+      …and {{ len (slice .Alerts.Resolved 10) }} more
       {{ end -}}
       {{- end -}}
       {{- end }}

@@ -21,3 +21,10 @@ configMapGenerator:
         loki_rule: "true"
     files:
       - log-errors.yaml=./rules/log-errors.yaml
+  - name: loki-rules-log-unknown-level
+    options:
+      disableNameSuffixHash: true
+      labels:
+        loki_rule: "true"
+    files:
+      - log-unknown-level.yaml=./rules/log-unknown-level.yaml
