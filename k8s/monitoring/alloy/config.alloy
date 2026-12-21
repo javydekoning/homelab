@@ -231,6 +231,32 @@ loki.process "pod_logs" {
     }
   }
 
+  // linuxserver.io-style init helpers: lsiown/device setup messages framed in
+  // asterisks ('**** permissions for /dev/dri/card0 are good ****') and
+  // 'usermod: no changes' (also printed by termix's entrypoint).
+  stage.match {
+    selector = `{cluster="default"} |~ "^(\\*{4} .*\\*{4}\\s*$|usermod: no changes)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // ...except lsiown's failure message, a real (if usually harmless) warning:
+  // '**** Permissions could not be set. This is probably because your volume
+  // mounts are remote or read-only. ****'.
+  stage.match {
+    selector = `{cluster="default"} |~ "^\\*{4} (Permissions could not be set|The app may not work properly)"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Per-app stages
   // ---------------------------------------------------------------------------
@@ -251,6 +277,18 @@ loki.process "pod_logs" {
       stage.labels {
         values = {
           level = "",
+        }
+      }
+    }
+
+    // Newsletter plugin's own startup lines: '[NLP] :: Newsletter Plugin Starting..'
+    // (no level, unlike the '[NLP]: [date] :: [time] - [INFO]' lines above).
+    stage.match {
+      selector = `{namespace="dvr", container="jellyfin"} |~ "^\\[NLP\\] :: "`
+
+      stage.static_labels {
+        values = {
+          level = "info",
         }
       }
     }
@@ -360,12 +398,97 @@ loki.process "pod_logs" {
     }
   }
 
-  // changedetection.io selenium container: 'HH:MM:SS.mmm LEVEL [Class] - message'
+  // changedetection.io selenium (standalone-chrome):
+  // - Selenium server and supervisord: '2026-12-19 20:38:40,583 INFO [Class.method] - msg',
+  //   or with SE_STRUCTURED_LOGS (cluster-apps/changedetectionio) JSON with
+  //   '"log-level":"INFO"'. java.util.logging names: SEVERE isn't a level word
+  //   Loki knows, and 'log-level' isn't a key it reads.
+  // - The image's start scripts echo plain lines and dump the generated
+  //   config.toml ('[node]', 'max-sessions = 1'); SE_STRUCTURED_LOGS doesn't
+  //   cover those.
   stage.match {
     selector = "{namespace=\"change-detection\", container=\"selenium\"}"
 
+    stage.match {
+      selector = `{namespace="change-detection", container="selenium"} |~ "^\\{"`
+
+      stage.json {
+        expressions = {
+          lvl = "\"log-level\"",
+        }
+      }
+
+      stage.template {
+        source = "level"
+        template = `{{ if eq .lvl "SEVERE" }}error{{ else if eq .lvl "WARNING" }}warn{{ else if eq .lvl "FINE" }}debug{{ else if or (eq .lvl "FINER") (eq .lvl "FINEST") }}trace{{ else }}info{{ end }}`
+      }
+
+      stage.labels {
+        values = {
+          level = "",
+        }
+      }
+    }
+
+    stage.match {
+      selector = `{namespace="change-detection", container="selenium"} |~ "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2},\\d{3} [A-Z]+ "`
+
+      stage.regex {
+        expression = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} (?P<lvl>[A-Z]+) `
+      }
+
+      stage.template {
+        source = "level"
+        template = `{{ if or (eq .lvl "SEVERE") (eq .lvl "ERROR") (eq .lvl "CRIT") }}error{{ else if or (eq .lvl "WARNING") (eq .lvl "WARN") }}warn{{ else if or (eq .lvl "FINE") (eq .lvl "DEBUG") }}debug{{ else if or (eq .lvl "FINER") (eq .lvl "FINEST") }}trace{{ else }}info{{ end }}`
+      }
+
+      stage.labels {
+        values = {
+          level = "",
+        }
+      }
+    }
+
+    // Start-script echo lines; anything mentioning an error/failure is left
+    // to Loki's detection.
+    stage.match {
+      selector = `{namespace="change-detection", container="selenium"} !~ "^(\\{|\\d{4}-\\d{2}-\\d{2} )" !~ "(?i)(error|exception|fail|fatal|panic|severe|warn)"`
+
+      stage.static_labels {
+        values = {
+          level = "info",
+        }
+      }
+    }
+
+    // The generated config.toml dump.
+    stage.match {
+      selector = `{namespace="change-detection", container="selenium"} |~ "^(\\[\\[?[a-z.-]+\\]\\]?\\s*$|[a-z-]+ = )"`
+
+      stage.static_labels {
+        values = {
+          level = "debug",
+        }
+      }
+    }
+  }
+
+  // litellm: e.g. '\x1b[92m21:11:08 - LiteLLM Proxy:DEBUG\x1b[0m: message'
+  // The logger name varies ('LiteLLM', 'LiteLLM Proxy', 'LiteLLM Router').
+  // ANSI colour codes wrap whole lines, so strip them first. Indented lines
+  // (the model list printed at startup, traceback frames) continue the
+  // previous entry.
+  stage.match {
+    selector = "{namespace=\"litellm\", container=\"litellm\"}"
+
+    stage.decolorize {}
+
+    stage.multiline {
+      firstline = `^\S`
+    }
+
     stage.regex {
-      expression = `^\d{2}:\d{2}:\d{2}\.\d{3} (?P<level>INFO|WARN|ERROR|DEBUG) `
+      expression = `LiteLLM(?: Proxy| Router)?:(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL)`
     }
 
     stage.labels {
@@ -373,21 +496,16 @@ loki.process "pod_logs" {
         level = "",
       }
     }
-  }
 
-  // litellm: e.g. '\x1b[92m21:11:08 - LiteLLM Proxy:DEBUG\x1b[0m: message'
-  // Output includes ANSI color escape codes wrapping the timestamp+level
-  // token, same root cause as netronome/seerr - regex must tolerate them.
-  stage.match {
-    selector = "{namespace=\"litellm\", container=\"litellm\"}"
+    // Startup prints without a level: 'LiteLLM: Proxy initialized with Config,
+    // Set models:' (plus the indented list) and 'Cooldown Deployments=[]'.
+    stage.match {
+      selector = `{namespace="litellm", container="litellm"} |~ "^(LiteLLM: Proxy initialized|Cooldown Deployments=)"`
 
-    stage.regex {
-      expression = `LiteLLM Proxy:(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL)`
-    }
-
-    stage.labels {
-      values = {
-        level = "",
+      stage.static_labels {
+        values = {
+          level = "info",
+        }
       }
     }
   }
@@ -672,6 +790,427 @@ loki.process "pod_logs" {
     stage.labels {
       values = {
         level = "",
+      }
+    }
+  }
+
+  // crowdsec agent/lapi: the daemon logs logrus 'time=... level=info msg=...',
+  // which Loki detects. docker_start.sh also prints cscli hub output on every
+  // start ('Action plan:', 'enabling scenarios:...', '✅ enable', 'Running:
+  // cscli ...') and registration messages, without a level. Tag those info;
+  // lines mentioning an error/failure are left to Loki's detection.
+  stage.match {
+    selector = `{namespace="crowdsec", container=~"crowdsec-agent|crowdsec-lapi"} !~ "level=" !~ "(?i)(error|fail|fatal|panic)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // crowdsec agent init container (cluster-critical/crowdsec/kustomization.yaml):
+  // 'waiting for lapi to start', and busybox nc's "nc: bad address
+  // 'crowdsec-service.crowdsec'" while LAPI's Service has no endpoints yet.
+  stage.match {
+    selector = `{namespace="crowdsec", container="wait-for-lapi-and-register"} !~ "(?i)(error|fail|fatal|panic)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="crowdsec", container="wait-for-lapi-and-register"} |~ "^nc: bad address"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
+  // bazarr: '2026-12-20 20:47:45,847 - subzero.modification.main (7f14184edb30) :  ERROR (main:67) - msg'.
+  // Tracebacks from third-party code (pysubs2) are printed raw after the log
+  // line; fold them into it. Lines without the timestamp (tracebacks, and at
+  // startup the linuxserver banner and 'Bazarr starting child process...')
+  // continue the previous entry.
+  stage.match {
+    selector = `{namespace="dvr", container=~"bazarr.*"}`
+
+    stage.multiline {
+      firstline = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} - `
+    }
+
+    stage.regex {
+      expression = `^\S+ \S+ - \S+\s+\([0-9a-f]+\) :\s+(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL) \(`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+
+    // Startup lines that can start their own entry when they come more than
+    // max_wait_time after the banner.
+    stage.match {
+      selector = `{namespace="dvr", container=~"bazarr.*"} |~ "^(Bazarr starting child process|Connection to localhost )"`
+
+      stage.static_labels {
+        values = {
+          level = "info",
+        }
+      }
+    }
+  }
+
+  // home-assistant: '2026-12-19 21:38:11.903+01:00 WARNING (MainThread) [logger] msg',
+  // wrapped in ANSI colours. Multi-line messages (custom-integration banners,
+  // frontend JS errors, tracebacks) continue on lines without the timestamp.
+  // s6's own lines ('s6-rc: info: ...') have no timestamp either but start
+  // their own entry, so they don't get glued onto HA's last line at shutdown.
+  stage.match {
+    selector = `{namespace="home-assistant", container="home-assistant"}`
+
+    stage.decolorize {}
+
+    stage.multiline {
+      firstline = `^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}|s6-rc: |services-up: |cont-init: |cont-finish: |s6-overlay-suexec: |\[s6-)`
+    }
+
+    stage.regex {
+      expression = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\S* (?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL) `
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // karakeep chrome sidecar:
+  // - Chromium '[1:48:1221/082117.114899:ERROR:content/...cc:330] msg': the
+  //   level follows ':', which Loki's word scan doesn't accept as a boundary.
+  // - socat (CDP port forwarder) '2026/12/20 12:26:51 socat[12133] E msg',
+  //   one letter: D/I/N/W/E/F.
+  // - anything else it prints ('DevTools listening on ...') is info.
+  stage.match {
+    selector = `{namespace="karakeep", container="chrome"}`
+
+    stage.regex {
+      expression = `^(?:\[\d+:\d+:\d{4}/\d{6}\.\d+:(?P<chromium>VERBOSE|INFO|WARNING|ERROR|FATAL)\d*:|\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} socat\[\d+\] (?P<socat>[DINWEF]) )`
+    }
+
+    stage.template {
+      source = "level"
+      template = `{{ if or (eq .chromium "ERROR") (eq .socat "E") }}error{{ else if or (eq .chromium "WARNING") (eq .socat "W") }}warn{{ else if or (eq .chromium "FATAL") (eq .socat "F") }}fatal{{ else if or (eq .chromium "VERBOSE") (eq .socat "D") }}debug{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // Chromium errors that are harmless in a container: it can't adjust
+  // renderers' oom_score_adj without CAP_SYS_RESOURCE, and there's no D-Bus.
+  stage.match {
+    selector = `{namespace="karakeep", container="chrome"} |~ "Failed to adjust OOM score of renderer|Failed to connect to the bus"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
+  // karakeep web: winston '2026-12-21T07:51:01.889Z info: msg' (NO_COLOR, see
+  // 2nd-brain/karakeep/karakeep.env), which Loki detects. Error stack traces
+  // ('    at ...', 'Call log:') continue on the next lines; fold them into the
+  // log line. s6 lines and the startup banner start their own entries.
+  stage.match {
+    selector = `{namespace="karakeep", container="web"}`
+
+    // NO_COLOR is set, but strip colours anyway so a regression can't hide the level again.
+    stage.decolorize {}
+
+    stage.multiline {
+      firstline = `^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z |s6-rc: |/package/|Running db migration|▲ |- (Local|Network):|✓ )`
+    }
+
+    // Startup output from s6 and Next.js, outside winston.
+    stage.match {
+      selector = `{namespace="karakeep", container="web"} |~ "^(Running db migration|▲ Next\\.js|- (Local|Network): |✓ )"`
+
+      stage.static_labels {
+        values = {
+          level = "info",
+        }
+      }
+    }
+  }
+
+  // slskd: Serilog '[11:47:25 INF] msg' with the console template hard-coded
+  // in Program.cs (abbreviated levels aren't words Loki recognizes).
+  // Exceptions are printed raw after the message; fold them in.
+  stage.match {
+    selector = `{namespace="slskd", container="slskd"}`
+
+    stage.multiline {
+      firstline = `^\[\d{2}:\d{2}:\d{2} [A-Z]{3}\] `
+    }
+
+    stage.regex {
+      expression = `^\[\d{2}:\d{2}:\d{2} (?P<lvl>VRB|DBG|INF|WRN|ERR|FTL)\]`
+    }
+
+    stage.template {
+      source = "level"
+      template = `{{ if eq .lvl "VRB" }}trace{{ else if eq .lvl "DBG" }}debug{{ else if eq .lvl "WRN" }}warn{{ else if eq .lvl "ERR" }}error{{ else if eq .lvl "FTL" }}fatal{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // argocd redis: '<pid>:<role> <date> <time> <sym> msg', sym . debug,
+  // - verbose, * notice, # warning.
+  stage.match {
+    selector = `{namespace="argocd", container="redis"}`
+
+    stage.regex {
+      expression = `^\d+:[MSCX] \d{1,2} \w{3} \d{4} [\d:.]+ (?P<sym>[.\-*#]) `
+    }
+
+    stage.template {
+      source = "level"
+      template = `{{ if eq .sym "#" }}warn{{ else if eq .sym "." }}debug{{ else }}info{{ end }}`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
+  // argocd: go-redis's internal logger ('redis: 2026/12/19 ... pool.go:762:
+  // redis: connection pool: failed to dial ...') and protobuf's init warning
+  // ('2026/12/19 20:40:31 proto: tag has too few fields') bypass Argo CD's
+  // logger and its logFormat setting.
+  stage.match {
+    selector = `{namespace="argocd"} |~ "^(redis: |\\d{4}/\\d{2}/\\d{2} [\\d:]+ proto: )"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
+  // argocd redis-secret-init Job: a status script, no level.
+  stage.match {
+    selector = `{namespace="argocd", container="secret-init"} !~ "(?i)(error|fail|fatal|panic)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // metallb frr-k8s: FRR daemons log '2026/12/19 20:38:58 WATCHFRR: [ID] msg' and
+  // the reloader script prints '[226|bfdd] done', neither with a level. FRR's
+  // severity prefix (log record-severity) can only be set through
+  // FRRConfiguration.spec.raw, which upstream marks unsupported. Tag info;
+  // lines mentioning an error/failure are left to Loki's detection.
+  stage.match {
+    selector = `{namespace="metallb-system", container=~"frr|reloader"} !~ "(?i)(error|fail|fatal|panic|warn)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // ...and 'failed' without a level word ('initial connection attempt failed',
+  // 'read failed on fd 23') is warn; Loki's word scan doesn't count 'failed'.
+  stage.match {
+    selector = `{namespace="metallb-system", container=~"frr|reloader"} |~ "(?i)fail" !~ "(?i)(error|fatal|panic|crit)"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
+  // termix: '[9:40:37 PM] [SUCCESS] [🚀] msg'. SUCCESS is termix's own level;
+  // [INFO] [WARN] [ERROR] [DEBUG] are detected by Loki. Its entrypoint script
+  // prints plain lines ('Starting nginx...').
+  stage.match {
+    selector = `{namespace="termix", container="termix"} |~ "^\\[[\\d:]+ [AP]M\\] \\[SUCCESS\\] "`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="termix", container="termix"} !~ "^\\[[\\d:]+ [AP]M\\] " !~ "(?i)(error|fail|fatal|panic|warn)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // mcp-inspector: plain startup banner ('MCP Inspector Web is up and running
+  // at:', '[mcp-inspector] Secrets are not written anywhere ...'). Its JSON
+  // logs go to a file only (MCP_LOG_FILE). Warnings and errors it prints are
+  // left to Loki's detection.
+  stage.match {
+    selector = `{namespace="mcp-inspector", container="mcp-inspector"} !~ "(?i)(error|fail|fatal|panic|warn)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // agentgateway: logs are '2026-...Z<TAB>info<TAB>...' (or JSON with
+  // LOG_FORMAT=json), but at startup it prints its config as raw YAML
+  // ('bind_addr: null', '  gateway: mcp-gateway') outside its logger.
+  stage.match {
+    selector = `{namespace="mcp-gateway", container="agentgateway"} !~ "^(\\{|\\d{4}-\\d{2}-\\d{2}T)"`
+
+    stage.static_labels {
+      values = {
+        level = "debug",
+      }
+    }
+  }
+
+  // kopia content-logs-tailer: kopia's content log is internal tracing (JSON
+  // with t/m/n/span:* and no level). Loki read some lines as error from
+  // their 'error' field ('GetBlob' during maintenance), so tag it all debug.
+  // Real failures show in the kopia container and its cli-logs tailer.
+  stage.match {
+    selector = "{namespace=\"kopia\", container=\"content-logs-tailer\"}"
+
+    stage.static_labels {
+      values = {
+        level = "debug",
+      }
+    }
+  }
+
+  // kromgo: Go net/http's own error log, outside kromgo's JSON logger.
+  stage.match {
+    selector = `{namespace="monitoring", container="kromgo"} |~ "http: superfluous response.WriteHeader"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
+  // Startup lines printed outside the apps' loggers (entrypoint scripts,
+  // pre-logger bootstrap, version banners). Matched explicitly per app, so
+  // new unlevelled output from these apps still shows up as unknown.
+  stage.match {
+    selector = `{namespace="monitoring", container="kromgo"} |~ "^(version: |kromgo\\s*$)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="dvr", container="metube"} |~ "^(Changing ownership of|Creating download directory|Setting umask to|Running MeTube as|Starting BgUtils)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="dvr", container="seerr"} |~ "^(> |✓ )"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="dvr", container="audiobookshelf"} |~ "^(Options: |Running in production mode|✓ )"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="kube-system", container="coredns"} |~ "^(CoreDNS-|linux/|\\.:\\d+\\s*$|maxprocs: )"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="smarthome", container="zigbee2mqtt"} |~ "^(Starting Zigbee2MQTT|Using '.*' as data directory)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{namespace="opengym", container="api"} |~ "^gym-api on "`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  // homer: lighttpd's own server lines ('2026-12-19 21:37:48:
+  // (../src/server.c.1973) server started (lighttpd/1.4.85)') and the
+  // entrypoint's 'Starting webserver'.
+  stage.match {
+    selector = `{namespace="homer", container="homer"} |~ "^(\\d{4}-\\d{2}-\\d{2} [\\d:]+: \\(\\S+\\) server (started|stopped)|Starting webserver)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
       }
     }
   }
