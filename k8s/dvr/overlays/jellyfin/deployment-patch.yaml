@@ -10,6 +10,22 @@ spec:
       labels:
         app.kubernetes.io/name: jellyfin
     spec:
+      # Jellyfin reads /config/logging.json (optional, system-specific) over
+      # the server-owned logging.default.json. Copy it in on every start
+      # instead of mounting it: linuxserver's init chowns everything in
+      # /config, which fails on a read-only ConfigMap mount. Git stays the
+      # source of truth; the pod rolls when the generated ConfigMap name
+      # changes. If this is ever removed, delete /config/logging.json too.
+      initContainers:
+        - name: copylogging
+          image: busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+          command: ["sh", "-c", "cp /sourceconf/logging.json /config/logging.json"]
+          volumeMounts:
+            - name: logging
+              mountPath: /sourceconf/
+            - name: config
+              mountPath: /config
+              subPath: jellyfin/config
       containers:
         - name: app
           resources:
@@ -31,13 +47,6 @@ spec:
             - name: config
               mountPath: /config
               subPath: jellyfin/config
-            # Jellyfin reads /config/logging.json (optional) over the
-            # server-owned logging.default.json. subPath: the pod rolls when
-            # the generated ConfigMap name changes.
-            - name: logging
-              mountPath: /config/logging.json
-              subPath: logging.json
-              readOnly: true
       volumes:
         - name: logging
           configMap:
