@@ -5,23 +5,29 @@ groups:
     # day-long window.
     interval: 10m
     rules:
-      # One alert per namespace/pod that logged lines Loki couldn't assign a
+      # One alert per namespace/app that logged lines Loki couldn't assign a
       # level to (detected_level="unknown"). AppLogErrors never sees those
       # lines, so real errors in them go unnoticed. Fix it with a level stage
       # in monitoring/alloy/config.alloy that sets `level` for the app's log
       # format.
       #
+      # Grouped per app, not per pod: old pods' lines stay in the 24h window
+      # after a restart or rollout, which gave one duplicate alert per
+      # ReplicaSet. `app` is set by Alloy on every pod stream
+      # (app.kubernetes.io/name, else the pod's app/k8s-app label, else the
+      # container name), so multi-container pods also give one alert.
+      #
       # No `for`: fires on the first evaluation that finds such a line, and
       # keeps firing until 24h after the last one.
       - alert: AppLogUnknownLevel
         expr: |
-          sum by (namespace, pod) (
+          sum by (namespace, app) (
             count_over_time({namespace=~".+"} | detected_level="unknown" [24h])
           ) > 0
         labels:
           severity: warning
         annotations:
-          summary: "🟠 {{ $labels.namespace }}/{{ $labels.pod }}: {{ $value }} log lines with unknown level in the last 24h"
+          summary: "🟠 {{ $labels.namespace }}/{{ $labels.app }}: {{ $value }} log lines with unknown level in the last 24h"
           description: |
             Find the lines in Grafana Explore (Loki):
-            {namespace="{{ $labels.namespace }}", pod="{{ $labels.pod }}"} | detected_level="unknown"
+            {namespace="{{ $labels.namespace }}", app="{{ $labels.app }}"} | detected_level="unknown"

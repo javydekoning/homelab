@@ -2,7 +2,10 @@ groups:
   - name: log-errors
     interval: 1m
     rules:
-      # One alert per namespace/container that keeps logging error-level lines.
+      # One alert per namespace/app that keeps logging error-level lines.
+      # `app` is set by Alloy on every pod stream (app.kubernetes.io/name, else
+      # the pod's app/k8s-app label, else the container name), the same
+      # grouping as AppLogUnknownLevel.
       #
       # Uses Loki's detected_level, which every stream gets at ingestion: it
       # takes an explicit `level` label when Alloy sets one (see
@@ -29,14 +32,14 @@ groups:
       # emulating it with offset windows replayed noisier on 7d of logs.
       - alert: AppLogErrors
         expr: |
-          sum by (namespace, container) (
+          sum by (namespace, app) (
             count_over_time({namespace=~".+"} | detected_level=~"error|critical|fatal" [5m])
           ) > 0
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "🟠 {{ $labels.namespace }}/{{ $labels.container }}: logging errors for 15m+ ({{ $value }} in the last 5m)"
+          summary: "🟠 {{ $labels.namespace }}/{{ $labels.app }}: logging errors for 15m+ ({{ $value }} in the last 5m)"
           description: |
             Find the lines in Grafana Explore (Loki):
-            {namespace="{{ $labels.namespace }}", container="{{ $labels.container }}"} | detected_level=~"error|critical|fatal"
+            {namespace="{{ $labels.namespace }}", app="{{ $labels.app }}"} | detected_level=~"error|critical|fatal"
