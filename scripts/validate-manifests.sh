@@ -110,7 +110,7 @@ while IFS= read -r file <&3; do
   unlabelled=$(missing_app_label "$out")
   if [ -n "$unlabelled" ]; then
     echo "Pod templates without metadata.labels[app.kubernetes.io/name]:"
-    echo "$unlabelled" | sed 's/^/  /'
+    while IFS= read -r workload; do echo "  $workload"; done <<<"$unlabelled"
     group_end
     if in_ci; then echo "::error file=$file,title=missing app.kubernetes.io/name::$dir: $(echo "$unlabelled" | tr '\n' ' ')"; fi
     failed+=("$dir (missing app.kubernetes.io/name)")
