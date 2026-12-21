@@ -6,6 +6,7 @@ resources:
   - ns.yaml
   - external-secret.yaml
   - gateway.yaml
+  - agentgateway-parameters.yaml
   - httproute.yaml
   - backend.yaml
   - proxy-home-assistant.yaml

@@ -30,6 +30,11 @@ spec:
         - name: selenium
           image: selenium/standalone-chrome:latest@sha256:581f15bc9b0c9a57bab3fdc1c46341e3b769e0d3a342639242bdee5855d9c905
           imagePullPolicy: IfNotPresent
+          env:
+            # JSON server logs ('"log-level":"INFO"'); Alloy maps the
+            # java.util.logging levels (monitoring/alloy/config.alloy).
+            - name: SE_STRUCTURED_LOGS
+              value: "true"
           ports:
             - containerPort: 4444
           volumeMounts:

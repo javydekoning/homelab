@@ -4,6 +4,12 @@ metadata:
   name: mcp-gateway
 spec:
   gatewayClassName: agentgateway
+  # Proxy deployment settings (JSON logs), see agentgateway-parameters.yaml.
+  infrastructure:
+    parametersRef:
+      group: agentgateway.dev
+      kind: AgentgatewayParameters
+      name: mcp-gateway
   listeners:
     - name: http
       protocol: HTTP

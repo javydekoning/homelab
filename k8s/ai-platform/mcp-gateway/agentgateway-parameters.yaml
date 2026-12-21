@@ -1,0 +1,11 @@
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata:
+  name: mcp-gateway
+spec:
+  # JSON logs with a top-level "level" that Loki reads natively, instead of
+  # the default tab-separated text. The YAML config dump agentgateway prints
+  # at startup isn't affected; Alloy tags it debug
+  # (monitoring/alloy/config.alloy).
+  logging:
+    format: json
