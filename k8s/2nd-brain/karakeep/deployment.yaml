@@ -3,6 +3,7 @@ kind: Deployment
 metadata:
   labels:
     app: karakeep
+    app.kubernetes.io/name: karakeep
   name: karakeep
   namespace: karakeep
 spec:
@@ -15,6 +16,7 @@ spec:
     metadata:
       labels:
         app: karakeep
+        app.kubernetes.io/name: karakeep
     spec:
       containers:
         - name: web

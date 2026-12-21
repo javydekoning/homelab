@@ -1,5 +1,11 @@
 container_runtime: containerd
 
+# The chart only sets k8s-app: crowdsec on its pods. app.kubernetes.io/name is
+# what Alloy uses for the `app` label the log alerts group by. Pod template
+# only; the selectors are untouched.
+podLabels:
+  app.kubernetes.io/name: crowdsec
+
 config:
   config.yaml.local: |
     api:

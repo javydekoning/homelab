@@ -28,3 +28,10 @@ patches:
         path: /spec/strategy
         value:
           type: Recreate
+      # The chart labels statuscleaner pods with only app.kubernetes.io/component.
+      # app.kubernetes.io/name is what Alloy uses for the `app` label the log
+      # alerts group by. No Service selects on it (frr-k8s-webhook-service uses
+      # component only), so it doesn't change any routing.
+      - op: add
+        path: /spec/template/metadata/labels/app.kubernetes.io~1name
+        value: frr-k8s

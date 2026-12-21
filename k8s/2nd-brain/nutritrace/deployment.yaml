@@ -3,6 +3,7 @@ kind: Deployment
 metadata:
   labels:
     app: nutritrace
+    app.kubernetes.io/name: nutritrace
   name: nutritrace
   namespace: nutritrace
 spec:
@@ -16,6 +17,7 @@ spec:
     metadata:
       labels:
         app: nutritrace
+        app.kubernetes.io/name: nutritrace
     spec:
       containers:
         - name: nutritrace

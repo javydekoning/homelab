@@ -14,6 +14,18 @@ resources:
   - ns.yaml
 
 patches:
+  # The chart labels the operator pod with only control-plane: controller-manager.
+  # app.kubernetes.io/name is what Alloy uses for the `app` label the log alerts
+  # group by. Pod template only: the selector and both Services keep using
+  # control-plane. (The GPU plugin DaemonSet is created by the operator from the
+  # GpuDevicePlugin CR, which has no labels field, so it can't be labelled here.)
+  - target:
+      kind: Deployment
+      name: inteldeviceplugins-controller-manager
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/app.kubernetes.io~1name
+        value: intel-device-plugins-operator
   - target:
       kind: MutatingWebhookConfiguration
       name: inteldeviceplugins-mutating-webhook-configuration
