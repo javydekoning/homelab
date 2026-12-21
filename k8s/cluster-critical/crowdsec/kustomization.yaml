@@ -9,6 +9,9 @@ helmCharts:
     releaseName: crowdsec
     namespace: crowdsec
     valuesFile: values.yaml
+    # The chart's helm.sh/hook: test Pods: Argo CD ignores test hooks, so they
+    # never run; skip rendering them.
+    skipTests: true
 
 resources:
   - ns.yaml

@@ -48,6 +48,24 @@ app_files() {
   done | sort -u
 }
 
+# Print Kind/name of every workload in a rendered file whose pod template
+# (or, for a bare Pod, its own metadata) has no app.kubernetes.io/name label.
+missing_app_label() {
+  yq -N '
+    select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet"
+      or .kind == "ReplicaSet" or .kind == "Job")
+    | select(.spec.template.metadata.labels["app.kubernetes.io/name"] == null)
+    | .kind + "/" + .metadata.name' "$1"
+  yq -N '
+    select(.kind == "CronJob")
+    | select(.spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] == null)
+    | .kind + "/" + .metadata.name' "$1"
+  yq -N '
+    select(.kind == "Pod")
+    | select(.metadata.labels["app.kubernetes.io/name"] == null)
+    | .kind + "/" + .metadata.name' "$1"
+}
+
 if [ $# -gt 0 ]; then
   # Explicit app dirs: validate those only
   for dir in "$@"; do
@@ -83,6 +101,19 @@ while IFS= read -r file <&3; do
     group_end
     if in_ci; then echo "::error file=$file,title=kubeconform failed::$dir has invalid manifests"; fi
     failed+=("$dir (kubeconform)")
+    continue
+  fi
+
+  # Every pod needs app.kubernetes.io/name: Alloy turns it into the `app`
+  # label the log alerts group by (monitoring/alloy/config.alloy). kubeconform
+  # can't check this; labels are a free-form map in the schema.
+  unlabelled=$(missing_app_label "$out")
+  if [ -n "$unlabelled" ]; then
+    echo "Pod templates without metadata.labels[app.kubernetes.io/name]:"
+    echo "$unlabelled" | sed 's/^/  /'
+    group_end
+    if in_ci; then echo "::error file=$file,title=missing app.kubernetes.io/name::$dir: $(echo "$unlabelled" | tr '\n' ' ')"; fi
+    failed+=("$dir (missing app.kubernetes.io/name)")
     continue
   fi
   group_end
