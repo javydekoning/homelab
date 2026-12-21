@@ -17,6 +17,11 @@ configMapGenerator:
     literals:
       - JELLYFIN_PublishedServerUrl=https://jf.lab.javydekoning.com
       - TZ=Europe/Amsterdam
+  # System-specific Serilog overrides, merged over the server-owned
+  # logging.default.json (see resources/logging.json).
+  - name: logging-configmap
+    files:
+      - logging.json=./resources/logging.json
 
 namePrefix: jellyfin-
 

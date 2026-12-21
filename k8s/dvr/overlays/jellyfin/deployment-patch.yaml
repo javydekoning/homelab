@@ -31,3 +31,14 @@ spec:
             - name: config
               mountPath: /config
               subPath: jellyfin/config
+            # Jellyfin reads /config/logging.json (optional) over the
+            # server-owned logging.default.json. subPath: the pod rolls when
+            # the generated ConfigMap name changes.
+            - name: logging
+              mountPath: /config/logging.json
+              subPath: logging.json
+              readOnly: true
+      volumes:
+        - name: logging
+          configMap:
+            name: logging-configmap
