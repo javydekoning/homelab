@@ -261,9 +261,11 @@ loki.process "pod_logs" {
   // Per-app stages
   // ---------------------------------------------------------------------------
 
-  // jellyfin: two log formats in one container.
-  // 1) '[14:06:07] [INF] [35] Emby.Server...: message' (Emby/Jellyfin server log)
-  // 2) '[NLP]: [2026-08-27] :: [14:07:38] - [INFO] message' (NFO scraper plugin)
+  // jellyfin: the server's own Serilog console is JSON with a "level" key Loki
+  // reads natively (dvr/overlays/jellyfin/resources/logging.json). What's left
+  // to handle here is output that doesn't go through Serilog:
+  // 1) '[NLP]: [2026-08-27] :: [14:07:38] - [INFO] message' (NFO scraper plugin)
+  // 2) ffmpeg/libav stderr passthrough (below)
   stage.match {
     selector = "{namespace=\"dvr\", container=\"jellyfin\"}"
 
@@ -293,26 +295,7 @@ loki.process "pod_logs" {
       }
     }
 
-    stage.match {
-      selector = `{namespace="dvr", container="jellyfin"} |~ "^\\[\\d{2}:\\d{2}:\\d{2}\\] \\["`
-
-      stage.regex {
-        expression = `^\[\d{2}:\d{2}:\d{2}\]\s+\[(?P<level>DBG|INF|WRN|ERR|CRT)\]`
-      }
-
-      stage.template {
-        source = "level"
-        template = `{{ if eq .level "DBG" }}debug{{ else if eq .level "INF" }}info{{ else if eq .level "WRN" }}warn{{ else if eq .level "ERR" }}error{{ else if eq .level "CRT" }}critical{{ else }}info{{ end }}`
-      }
-
-      stage.labels {
-        values = {
-          level = "",
-        }
-      }
-    }
-
-    // 3) ffmpeg/libav transcoder stderr passthrough - no timestamp/level
+    // ffmpeg/libav transcoder stderr passthrough - no timestamp/level
     // prefix at all (e.g. "Consider increasing the value for the
     // 'analyzeduration'...", "[matroska,webm @ 0x...] Could not find codec
     // parameters..."). Routine transcode diagnostics, not real errors.
@@ -356,11 +339,25 @@ loki.process "pod_logs" {
     }
   }
 
-  // kopia: maintenance-run status output has no level word at all, e.g.
-  // 'Finished full maintenance.' / 'GC found 2805 unused contents (1.4 GB)'.
-  // Everything this container logs is routine operational status.
+  // kopia: the server runs with --log-level=warning and no file logging
+  // (cluster-apps/kopia/deployment.yaml). kopia never prints the level on the
+  // console, in text or JSON (internal/logfile: EmitLogLevel is false and the
+  // console encoder has no LevelKey), so everything from its logger is at
+  // least a warning ('got invalid CSRF token for /api/v1/tasks-summary').
+  // Lines mentioning an error are left to Loki's detection.
   stage.match {
-    selector = "{namespace=\"kopia\", container=\"kopia\"}"
+    selector = `{namespace="kopia", container="kopia"} !~ "(?i)(error|fatal|panic)"`
+
+    stage.static_labels {
+      values = {
+        level = "warn",
+      }
+    }
+  }
+
+  // ...except the plain prints outside the logger at startup.
+  stage.match {
+    selector = `{namespace="kopia", container="kopia"} |~ "^SERVER ADDRESS: "`
 
     stage.static_labels {
       values = {
@@ -1096,20 +1093,6 @@ loki.process "pod_logs" {
   // ('bind_addr: null', '  gateway: mcp-gateway') outside its logger.
   stage.match {
     selector = `{namespace="mcp-gateway", container="agentgateway"} !~ "^(\\{|\\d{4}-\\d{2}-\\d{2}T)"`
-
-    stage.static_labels {
-      values = {
-        level = "debug",
-      }
-    }
-  }
-
-  // kopia content-logs-tailer: kopia's content log is internal tracing (JSON
-  // with t/m/n/span:* and no level). Loki read some lines as error from
-  // their 'error' field ('GetBlob' during maintenance), so tag it all debug.
-  // Real failures show in the kopia container and its cli-logs tailer.
-  stage.match {
-    selector = "{namespace=\"kopia\", container=\"content-logs-tailer\"}"
 
     stage.static_labels {
       values = {

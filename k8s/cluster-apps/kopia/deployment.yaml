@@ -31,6 +31,12 @@ spec:
             - "--insecure"
             - "--without-password"
             - "--allow-extremely-dangerous-unauthenticated-server-on-the-network"
+            # Log to the console (stderr) only, warnings and up: no cli-logs or
+            # content-logs files under KOPIA_LOG_DIR. Content logs alone were
+            # ~160k debug-level lines a week. Flags from internal/logfile.
+            - "--log-level=warning"
+            - "--disable-file-logging"
+            - "--disable-content-log"
           ports:
             - name: main
               containerPort: 10238
@@ -45,9 +51,6 @@ spec:
             - name: secret-volume
               mountPath: "/app/config/repository.config"
               subPath: repository.config
-            - name: logs
-              mountPath: /app/logs
-              readOnly: false
             - name: downloads
               mountPath: /downloads
               readOnly: false
@@ -72,30 +75,7 @@ spec:
           env:
             - name: "TZ"
               value: "Europe/Amsterdam"
-        - name: cli-logs-tailer
-          image: busybox:latest@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
-          command: ["/bin/sh"]
-          args:
-            - "-c"
-            - "while true; do if [ -f /app/logs/cli-logs/latest.log ]; then tail -f /app/logs/cli-logs/latest.log; else sleep 5; fi; done"
-          volumeMounts:
-            - name: logs
-              mountPath: /app/logs
-              readOnly: true
-        - name: content-logs-tailer
-          image: busybox:latest@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
-          command: ["/bin/sh"]
-          args:
-            - "-c"
-            - "while true; do if [ -f /app/logs/content-logs/latest.log ]; then tail -f /app/logs/content-logs/latest.log; else sleep 5; fi; done"
-          volumeMounts:
-            - name: logs
-              mountPath: /app/logs
-              readOnly: true
       volumes:
-        - name: logs
-          emptyDir:
-            sizeLimit: 1Gi
         - name: downloads
           hostPath:
             path: /downloads
