@@ -58,7 +58,10 @@ cameras:
         - cough
         - fart
     ffmpeg:
-      hwaccel_args: preset-vaapi
+      # Not preset-vaapi: same iHD frame-drop bug as oprit (the sub stream is
+      # above 5fps and detect drops frames) -> "Failed to sync surface" crashes.
+      # Must match the stream codec (h264Preview_01_* is h264).
+      hwaccel_args: preset-intel-qsv-h264
       input_args: preset-rtsp-generic
       output_args:
         record: preset-record-generic-audio-aac
