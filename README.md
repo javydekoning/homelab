@@ -43,7 +43,8 @@ Today is automated via Jailmaker. Bootstrap script can be found in `truenas/k3s-
 ## Dependency - AWS access with IAM Roles Anywhere
 
 External Secrets (secrets prefixed `k8s` in AWS Secrets Manager), cert-manager
-(Route 53 DNS-01) and ddns-route53 have no access key: they log in with
+(Route 53 DNS-01), ddns-route53 and Karakeep (S3 assets) have no access key:
+they log in with
 [IAM Roles Anywhere](https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html).
 cert-manager's in-cluster CA (`homelab-ca`) signs a client certificate for each,
 and a signing helper sidecar exchanges it for temporary credentials. The trust
