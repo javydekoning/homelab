@@ -72,15 +72,141 @@ resource "aws_rolesanywhere_profile" "external_secrets" {
   role_arns = [aws_iam_role.external_secrets.arn]
 }
 
+# cert-manager
+data "aws_route53_zone" "javydekoning_com" {
+  name = "javydekoning.com"
+}
+
+resource "aws_iam_role" "cert_manager" {
+  name = "${local.project}-ra-cert-manager"
+
+  # Only a certificate from our trust anchor with this commonName can assume it
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "rolesanywhere.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
+      Condition = {
+        ArnEquals    = { "aws:SourceArn" = aws_rolesanywhere_trust_anchor.homelab.arn }
+        StringEquals = { "aws:PrincipalTag/x509Subject/CN" = "cert-manager" }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "cert_manager" {
+  name = "cert-manager"
+  role = aws_iam_role.cert_manager.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "route53:ListHostedZonesByName"
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "route53:GetChange"
+        Resource = "arn:aws:route53:::change/*"
+      },
+      # DNS-01 challenges only: TXT records named _acme-challenge.*
+      {
+        Effect   = "Allow"
+        Action   = "route53:ChangeResourceRecordSets"
+        Resource = data.aws_route53_zone.javydekoning_com.arn
+        Condition = {
+          "ForAllValues:StringEquals" = { "route53:ChangeResourceRecordSetsRecordTypes" = ["TXT"] }
+          "ForAllValues:StringLike"   = { "route53:ChangeResourceRecordSetsNormalizedRecordNames" = ["_acme-challenge.*"] }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_rolesanywhere_profile" "cert_manager" {
+  name      = "${local.project}-ra-cert-manager"
+  enabled   = true
+  role_arns = [aws_iam_role.cert_manager.arn]
+}
+
+# ddns-route53
+resource "aws_iam_role" "ddns_route53" {
+  name = "${local.project}-ra-ddns-route53"
+
+  # Only a certificate from our trust anchor with this commonName can assume it
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "rolesanywhere.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
+      Condition = {
+        ArnEquals    = { "aws:SourceArn" = aws_rolesanywhere_trust_anchor.homelab.arn }
+        StringEquals = { "aws:PrincipalTag/x509Subject/CN" = "ddns-route53" }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "ddns_route53" {
+  name = "ddns-route53"
+  role = aws_iam_role.ddns_route53.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "route53:ListResourceRecordSets"
+        Resource = data.aws_route53_zone.javydekoning_com.arn
+      },
+      # Only the records listed in the ddns-route53 config
+      {
+        Effect   = "Allow"
+        Action   = "route53:ChangeResourceRecordSets"
+        Resource = data.aws_route53_zone.javydekoning_com.arn
+        Condition = {
+          "ForAllValues:StringEquals" = {
+            "route53:ChangeResourceRecordSetsActions"     = ["UPSERT"]
+            "route53:ChangeResourceRecordSetsRecordTypes" = ["A"]
+            "route53:ChangeResourceRecordSetsNormalizedRecordNames" = [
+              "wg.javydekoning.com",
+              "lab.javydekoning.com",
+              "\\052.lab.javydekoning.com", # *.lab
+            ]
+          }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_rolesanywhere_profile" "ddns_route53" {
+  name      = "${local.project}-ra-ddns-route53"
+  enabled   = true
+  role_arns = [aws_iam_role.ddns_route53.arn]
+}
+
 # Outputs, needed for the rolesanywhere ConfigMap at bootstrap
 output "rolesanywhere_trust_anchor_arn" {
   value = aws_rolesanywhere_trust_anchor.homelab.arn
 }
 
 output "rolesanywhere_profile_arns" {
-  value = { "external-secrets" = aws_rolesanywhere_profile.external_secrets.arn }
+  value = {
+    "external-secrets" = aws_rolesanywhere_profile.external_secrets.arn
+    "cert-manager"     = aws_rolesanywhere_profile.cert_manager.arn
+    "ddns-route53"     = aws_rolesanywhere_profile.ddns_route53.arn
+  }
 }
 
 output "rolesanywhere_role_arns" {
-  value = { "external-secrets" = aws_iam_role.external_secrets.arn }
+  value = {
+    "external-secrets" = aws_iam_role.external_secrets.arn
+    "cert-manager"     = aws_iam_role.cert_manager.arn
+    "ddns-route53"     = aws_iam_role.ddns_route53.arn
+  }
 }
