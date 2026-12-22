@@ -29,6 +29,12 @@ spec:
             # Temporary credentials from the aws-signing-helper sidecar
             - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
               value: http://127.0.0.1:9911
+            # Empty overrides the keys in karakeep-credentials and counts as unset,
+            # so the S3 client uses the SDK default credential chain
+            - name: ASSET_STORE_S3_ACCESS_KEY_ID
+              value: ""
+            - name: ASSET_STORE_S3_SECRET_ACCESS_KEY
+              value: ""
           # Temporary: v0.36.0 plus optional S3 keys, until that is released upstream
           # (karakeep-app/karakeep#3591). Then go back to ghcr.io/karakeep-app/karakeep.
           image: ghcr.io/javydekoning/karakeep:0.36.0-s3chain@sha256:4606f858acb9395e08dec6611649db317f99f32debc5fc9600d1d9b7e6db5c5f
