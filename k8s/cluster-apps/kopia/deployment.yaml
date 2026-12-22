@@ -20,6 +20,83 @@ spec:
         app.kubernetes.io/name: "kopia"
     spec:
       restartPolicy: Always
+      # Native sidecars: Kopia starts once temporary AWS credentials are being served
+      initContainers:
+        # Keeps temporary credentials (IAM Roles Anywhere) in a shared file
+        - name: aws-signing-helper
+          image: public.ecr.aws/rolesanywhere/credential-helper:1.8.7-2026.12.11.17.54@sha256:0dcc7f1bc7630d3bea5c80b9073ac1e6df8da32d5c1ee5b57b2bae5314647ebf
+          restartPolicy: Always
+          args:
+            - update
+            - --certificate=/certs/tls.crt
+            - --private-key=/certs/tls.key
+            - --trust-anchor-arn=$(TRUST_ANCHOR_ARN)
+            - --profile-arn=$(PROFILE_ARN)
+            - --role-arn=$(ROLE_ARN)
+            - --profile=default
+          env:
+            - name: AWS_SHARED_CREDENTIALS_FILE
+              value: /aws/credentials
+          envFrom:
+            # Created by hand at bootstrap (truenas/k3s-jail-config): holds the account id
+            - configMapRef:
+                name: rolesanywhere
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: client-cert
+              mountPath: /certs
+              readOnly: true
+            - name: aws-credentials
+              mountPath: /aws
+        # Serves that file on localhost, in a form Kopia can fetch and refresh
+        - name: credentials-url
+          image: busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          restartPolicy: Always
+          command: ["sh", "/scripts/credentials-url.sh"]
+          startupProbe:
+            exec:
+              command: ["test", "-s", "/tmp/www/credentials"]
+            periodSeconds: 1
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 5m
+              memory: 4Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            # Same user as the helper, which writes the file with mode 0600
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: aws-credentials
+              mountPath: /aws
+              readOnly: true
+            - name: credentials-url-script
+              mountPath: /scripts
+              readOnly: true
+            - name: credentials-url-tmp
+              mountPath: /tmp
       containers:
         - name: kopia
           image: kopia/kopia:latest@sha256:89fd95ee2942880ca00eae964266958a394421ddbdf69bca62e38afc55f5900e
@@ -75,7 +152,22 @@ spec:
           env:
             - name: "TZ"
               value: "Europe/Amsterdam"
+            # Served by the credentials-url sidecar
+            - name: AWS_CONTAINER_CREDENTIALS_FULL_URI
+              value: "http://127.0.0.1:8080/credentials"
       volumes:
+        - name: client-cert
+          secret:
+            secretName: kopia-client-tls
+        - name: aws-credentials
+          emptyDir:
+            medium: Memory
+        - name: credentials-url-script
+          configMap:
+            name: credentials-url
+        - name: credentials-url-tmp
+          emptyDir:
+            medium: Memory
         - name: downloads
           hostPath:
             path: /downloads
