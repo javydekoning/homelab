@@ -40,47 +40,30 @@ _... And a little bit of_ ☁️ AWS, and GitHub Actions_ 🤖
 
 Today is automated via Jailmaker. Bootstrap script can be found in `truenas/k3s-jail-config`.
 
-## Dependency - bootstrapped "External Secrets" secret
+## Dependency - AWS access for External Secrets
 
-Create an IAM user with the following policy attached:
+External Secrets reads secrets prefixed `k8s` from AWS Secrets Manager. It has no
+access key: it logs in with [IAM Roles Anywhere](https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html).
+cert-manager's in-cluster CA (`homelab-ca`) signs a client certificate, and a
+signing helper sidecar exchanges it for temporary credentials. The trust anchor
+and role are in `tf/rolesanywhere`.
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "Get",
-      "Effect": "Allow",
-      "Action": "secretsmanager:GetSecretValue",
-      "Resource": "arn:aws:secretsmanager:*:<AWS account id>:secret:k8s*"
-    },
-    {
-      "Sid": "List",
-      "Effect": "Allow",
-      "Action": "secretsmanager:ListSecrets",
-      "Resource": "*"
-    }
-  ]
-}
-```
+Bootstrapping a new cluster takes two manual steps:
 
-This gives access to secrets prefixed with `k8s`. Your secrets can now be stored
-in AWS Secrets Manager.
+1. The bootstrap script asks for the trust anchor and `external-secrets` profile
+   ARNs and stores them in a ConfigMap. Print them with
+   `tofu -chdir=tf/rolesanywhere output`.
+2. A new cluster has a new CA. Once `homelab-ca` is Ready, upload its public
+   certificate from a machine with AWS admin access, and commit the new file:
 
 ```sh
-# To bootstrap, we add AWS credentials via one secret:
-printf "%s" "Enter ACCESS_KEY: "
-read ACCESS_KEY
-
-printf "%s" "Enter SECRET_KEY: "
-read -s SECRET_KEY
-
-kubectl create ns external-secrets
-kubectl create secret generic awssm-secret -n external-secrets \
-  --from-literal=access-key=$ACCESS_KEY --from-literal=secret-access-key=$SECRET_KEY
+kubectl -n cert-manager get secret homelab-ca \
+  -o jsonpath='{.data.tls\.crt}' | base64 -d > tf/rolesanywhere/homelab-ca.pem
+tofu -chdir=tf/rolesanywhere apply
 ```
 
-Multiple services like Cert-Manager and DDNS rely on external secrets that are bootstrapped via the above.
+Cert-Manager and DDNS still use an access key for Route 53, which External
+Secrets delivers.
 
 ## Backup & Restore
 

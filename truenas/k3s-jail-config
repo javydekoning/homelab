@@ -72,15 +72,7 @@ initial_setup=#!/usr/bin/bash
   kustomize build --enable-helm . | kubectl apply --server-side -f -
 
   # Launch cluster critical resources
-  printf "%s" "Enter ACCESS_KEY: "
-  read -s ACCESS_KEY
-
-  printf "%s" "Enter SECRET_KEY: "
-  read -s SECRET_KEY
-
   kubectl create ns external-secrets --dry-run=client -o yaml | kubectl apply -f -
-  kubectl create secret generic awssm-secret -n external-secrets \
-    --from-literal=access-key=$ACCESS_KEY --from-literal=secret-access-key=$SECRET_KEY
 
   # IAM Roles Anywhere ARNs (tofu output in tf/rolesanywhere). Not secrets, but they
   # hold the AWS account id, so they stay out of git. External Secrets needs them to
