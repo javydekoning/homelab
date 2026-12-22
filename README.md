@@ -43,8 +43,8 @@ Today is automated via Jailmaker. Bootstrap script can be found in `truenas/k3s-
 ## Dependency - AWS access with IAM Roles Anywhere
 
 External Secrets (secrets prefixed `k8s` in AWS Secrets Manager), cert-manager
-(Route 53 DNS-01), ddns-route53 and Karakeep (S3 assets) have no access key:
-they log in with
+(Route 53 DNS-01), ddns-route53, Karakeep (S3 assets) and Kopia (backups) have no
+access key: they log in with
 [IAM Roles Anywhere](https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html).
 cert-manager's in-cluster CA (`homelab-ca`) signs a client certificate for each,
 and a signing helper sidecar exchanges it for temporary credentials. The trust
@@ -66,35 +66,69 @@ tofu -chdir=tf/rolesanywhere apply
 
 ## Backup & Restore
 
-Backups are managed by Kopia.
+Backups are managed by Kopia. In the cluster it has no access key, so a restore
+without a cluster uses a short-lived IAM user that you create for the occasion.
 
-If a restore is needed, before Kubernetes cluster is live, use the below script/instructions:
+### 1. Create a temporary user (on a machine with AWS admin access)
 
-```sh
-# Requires awscli, kopia & jq to be installed on the host.
-# 1. Pull creds straight from Secrets Manager
-SECRET=$(aws secretsmanager get-secret-value \
-  --secret-id k8s-homelab-secrets \
-  --region eu-west-1 \
+```bash
+SECRET_ARN=$(aws secretsmanager describe-secret --region eu-west-1 \
+  --secret-id k8s-homelab-secrets --query ARN --output text)
+BUCKET_ARN=arn:aws:s3:::javydekoning-homelab-backup
+
+# Read the Kopia password and bucket name, and read the backups. Nothing else.
+POLICY=$(cat <<EOF
+{"Version":"2012-10-17","Statement":[
+  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":"$SECRET_ARN"},
+  {"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":"$BUCKET_ARN"},
+  {"Effect":"Allow","Action":"s3:GetObject","Resource":"$BUCKET_ARN/kopia/*"}
+]}
+EOF
+)
+
+aws iam create-user --user-name kopia-restore-temp
+aws iam put-user-policy --user-name kopia-restore-temp \
+  --policy-name restore --policy-document "$POLICY"
+aws iam create-access-key --user-name kopia-restore-temp \
+  --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text
+```
+
+The policy can read `k8s-homelab-secrets`, which holds every homelab secret, so do
+step 3 as soon as you are done.
+
+### 2. Restore (on the machine that needs the data)
+
+```bash
+# Requires awscli, kopia and jq
+export AWS_REGION=eu-west-1
+read -rp "Access key ID: " AWS_ACCESS_KEY_ID
+read -rsp "Secret access key: " AWS_SECRET_ACCESS_KEY; echo
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+
+SECRET=$(aws secretsmanager get-secret-value --secret-id k8s-homelab-secrets \
   --query SecretString --output text)
+export KOPIA_PASSWORD=$(jq -r '.kopia.KOPIA_PASSWORD' <<<"$SECRET")
+BUCKET=$(jq -r '.kopia.KOPIA_BUCKET' <<<"$SECRET")
+unset SECRET
 
-KOPIA_PASSWORD=$(echo "$SECRET" | jq -r '.kopia.KOPIA_PASSWORD')
-ACCESS_KEY=$(echo "$SECRET" | jq -r '.kopia.KOPIA_BUCKET_ACCESS_KEY_ID')
-SECRET_KEY=$(echo "$SECRET" | jq -r '.kopia.KOPIA_BUCKET_SECRET_ACCESS_KEY')
-BUCKET=$(echo "$SECRET" | jq -r '.kopia.KOPIA_BUCKET')
+# Kopia takes the access key from the environment. Read-only: nothing is written to
+# the repository, and the password is not saved on this machine
+kopia repository connect s3 --readonly --no-persist-credentials \
+  --bucket="$BUCKET" --prefix=kopia/ --endpoint=s3.eu-west-1.amazonaws.com
 
-# 2. Export env var to child-process
-export KOPIA_PASSWORD
-
-# 3. Connect to the repo
-kopia repository connect s3 \
-  --bucket="$BUCKET" \
-  --prefix=kopia/ \
-  --endpoint=s3.eu-west-1.amazonaws.com \
-  --access-key="$ACCESS_KEY" \
-  --secret-access-key="$SECRET_KEY"
-
-# 4. List snapshots, then restore
 kopia snapshot list --all
 kopia restore <snapshot-id> /path/to/restore/target
+
+kopia repository disconnect
+```
+
+### 3. Delete the temporary user (on the admin machine)
+
+```bash
+for key in $(aws iam list-access-keys --user-name kopia-restore-temp \
+    --query 'AccessKeyMetadata[].AccessKeyId' --output text); do
+  aws iam delete-access-key --user-name kopia-restore-temp --access-key-id "$key"
+done
+aws iam delete-user-policy --user-name kopia-restore-temp --policy-name restore
+aws iam delete-user --user-name kopia-restore-temp
 ```
