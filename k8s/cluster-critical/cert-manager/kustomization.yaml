@@ -16,3 +16,4 @@ resources:
   - secret.yaml
   - certificate.yaml
   - cluster-issuer.yaml
+  - private-ca.yaml
