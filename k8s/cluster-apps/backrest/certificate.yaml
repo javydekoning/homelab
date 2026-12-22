@@ -1,0 +1,25 @@
+# Client certificate Backrest uses to log in to AWS (IAM Roles Anywhere). The
+# commonName must match the role's trust policy in tf/rolesanywhere.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: backrest-client
+  annotations:
+    # On a new cluster this app can sync before cert-manager's CRDs exist
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  secretName: backrest-client-tls
+  commonName: backrest
+  # The signing helper warns below 30 days left, so renew well before that
+  duration: 2160h # 90 days
+  renewBefore: 1440h # 60 days
+  usages:
+    - digital signature
+    - client auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer

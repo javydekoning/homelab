@@ -261,7 +261,7 @@ loki.process "pod_logs" {
   // Go's "log" package without a level. Its "warning: " lines are detected by
   // Loki as-is; unknown lines stay unknown.
   stage.match {
-    selector = `{container="aws-signing-helper"} |~ "^\\S+ \\S+ (Local server started|Make it available to the sdk|export AWS_EC2_METADATA_SERVICE_ENDPOINT|removed an expired token|Shutting down server)"`
+    selector = `{container="aws-signing-helper"} |~ "^\\S+ \\S+ (Local server started|Make it available to the sdk|export AWS_EC2_METADATA_SERVICE_ENDPOINT|removed an expired token|Shutting down server|Credentials will be refreshed at)"`
 
     stage.static_labels {
       values = {

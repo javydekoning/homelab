@@ -1,0 +1,48 @@
+{
+  "instance": "homelab",
+  "auth": {
+    "users": [{ "name": "javy", "passwordBcrypt": "${BACKREST_PASSWORD_BCRYPT}" }]
+  },
+  "repos": [
+    {
+      "id": "homelab-s3",
+      "uri": "s3:s3.eu-west-1.amazonaws.com/javydekoning-homelab-backup/restic",
+      "password": "${RESTIC_PASSWORD}",
+      "autoInitialize": true,
+      "autoUnlock": true,
+      "prunePolicy": {
+        "schedule": { "cron": "0 6 * * 0", "clock": "CLOCK_LOCAL" },
+        "maxUnusedPercent": 10
+      },
+      "checkPolicy": {
+        "schedule": { "cron": "0 7 1 * *", "clock": "CLOCK_LOCAL" },
+        "structureOnly": true
+      }
+    }
+  ],
+  "plans": [
+    {
+      "id": "config",
+      "repo": "homelab-s3",
+      "paths": ["/config"],
+      "excludes": [
+        "/config/k8s-volumes-nvme/*_monitoring_storage-loki-0",
+        "/config/k8s-volumes-nvme/*_monitoring_prometheus-kube-prometheus-stack-prometheus-db-*",
+        "/config/jellyfin/cache",
+        "/config/*/MediaCover",
+        "/config/backrest"
+      ],
+      "schedule": { "cron": "0 4 * * *", "clock": "CLOCK_LOCAL" },
+      "retention": {
+        "policyTimeBucketed": {
+          "keepLastN": 10,
+          "hourly": 48,
+          "daily": 7,
+          "weekly": 4,
+          "monthly": 24,
+          "yearly": 3
+        }
+      }
+    }
+  ]
+}
