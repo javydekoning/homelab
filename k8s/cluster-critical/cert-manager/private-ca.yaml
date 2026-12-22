@@ -1,7 +1,7 @@
 # Private CA for client certificates, used to log in to AWS with IAM Roles Anywhere.
 # Signing happens in the cluster: no AWS credentials are needed to issue a certificate.
 #
-# AWS trusts the public half of homelab-ca (tf/homelab-ca.pem). A new cluster
+# AWS trusts the public half of homelab-ca (tf/rolesanywhere/homelab-ca.pem). A new cluster
 # generates a new CA, so export it again and apply Terraform after a rebuild.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer

@@ -12,13 +12,9 @@ data "aws_caller_identity" "current" {}
 locals {
   project = "homelab"
   region  = "eu-west-1"
-
-  # key = workload name = client certificate CN
-  ra_policies = {
-    "external-secrets" = data.aws_iam_policy_document.external_secrets.json
-  }
 }
 
+# One trust anchor for the whole cluster
 resource "aws_rolesanywhere_trust_anchor" "homelab" {
   name    = "${local.project}-k8s"
   enabled = true
@@ -30,67 +26,67 @@ resource "aws_rolesanywhere_trust_anchor" "homelab" {
   }
 }
 
-data "aws_iam_policy_document" "external_secrets" {
-  statement {
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["arn:aws:secretsmanager:${local.region}:${data.aws_caller_identity.current.account_id}:secret:k8s*"]
-  }
-  statement {
-    actions   = ["secretsmanager:ListSecrets"]
-    resources = ["*"]
-  }
+################################################################################
+# External Secrets
+################################################################################
+
+resource "aws_iam_role" "external_secrets" {
+  name = "${local.project}-ra-external-secrets"
+
+  # Only a certificate from our trust anchor with this commonName can assume it
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "rolesanywhere.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
+      Condition = {
+        ArnEquals    = { "aws:SourceArn" = aws_rolesanywhere_trust_anchor.homelab.arn }
+        StringEquals = { "aws:PrincipalTag/x509Subject/CN" = "external-secrets" }
+      }
+    }]
+  })
 }
 
-data "aws_iam_policy_document" "ra_trust" {
-  for_each = local.ra_policies
+resource "aws_iam_role_policy" "external_secrets" {
+  name = "external-secrets"
+  role = aws_iam_role.external_secrets.id
 
-  statement {
-    actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
-    principals {
-      type        = "Service"
-      identifiers = ["rolesanywhere.amazonaws.com"]
-    }
-    condition {
-      test     = "ArnEquals"
-      variable = "aws:SourceArn"
-      values   = [aws_rolesanywhere_trust_anchor.homelab.arn]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalTag/x509Subject/CN"
-      values   = [each.key]
-    }
-  }
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = "arn:aws:secretsmanager:${local.region}:${data.aws_caller_identity.current.account_id}:secret:k8s*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "secretsmanager:ListSecrets"
+        Resource = "*"
+      },
+    ]
+  })
 }
 
-resource "aws_iam_role" "ra" {
-  for_each           = local.ra_policies
-  name               = "${local.project}-ra-${each.key}"
-  assume_role_policy = data.aws_iam_policy_document.ra_trust[each.key].json
-}
-
-resource "aws_iam_role_policy" "ra" {
-  for_each = local.ra_policies
-  name     = each.key
-  role     = aws_iam_role.ra[each.key].id
-  policy   = each.value
-}
-
-resource "aws_rolesanywhere_profile" "ra" {
-  for_each  = local.ra_policies
-  name      = "${local.project}-ra-${each.key}"
+resource "aws_rolesanywhere_profile" "external_secrets" {
+  name      = "${local.project}-ra-external-secrets"
   enabled   = true
-  role_arns = [aws_iam_role.ra[each.key].arn]
+  role_arns = [aws_iam_role.external_secrets.arn]
 }
+
+################################################################################
+# Outputs, needed for the rolesanywhere ConfigMap at bootstrap
+################################################################################
 
 output "rolesanywhere_trust_anchor_arn" {
   value = aws_rolesanywhere_trust_anchor.homelab.arn
 }
 
 output "rolesanywhere_profile_arns" {
-  value = { for name, profile in aws_rolesanywhere_profile.ra : name => profile.arn }
+  value = { "external-secrets" = aws_rolesanywhere_profile.external_secrets.arn }
 }
 
 output "rolesanywhere_role_arns" {
-  value = { for name, role in aws_iam_role.ra : name => role.arn }
+  value = { "external-secrets" = aws_iam_role.external_secrets.arn }
 }

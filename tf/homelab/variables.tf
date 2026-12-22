@@ -21,5 +21,5 @@ variable "backend_bucket_name" {
 variable "backup_bucket_name" {
   type        = string
   description = "The name of the s3 bucket used to store backups"
-  default     = "javydekoning-homelab-backups"
+  default     = "javydekoning-homelab-backup"
 }

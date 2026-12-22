@@ -33,20 +33,5 @@ resource "aws_route53_record" "k8s_wildcard" {
   records = ["192.168.1.200"]
 }
 
-# A record for public *.lab.javydekoning.com (using secret value)
-resource "aws_route53_record" "lab_wildcard" {
-  zone_id = aws_route53_zone.javydekoning_com.zone_id
-  name    = "*.lab.javydekoning.com"
-  type    = "A"
-  ttl     = 60
-  #records = [local.homelab_secrets.MY_IP]
-}
-
-# A record for wg.javydekoning.com (using secret value)
-resource "aws_route53_record" "wg" {
-  zone_id = aws_route53_zone.javydekoning_com.zone_id
-  name    = "wg.javydekoning.com"
-  type    = "A"
-  ttl     = 60
-  #records = [local.homelab_secrets.MY_IP]
-}
+# The public A records (wg, lab and *.lab) hold the WAN IP and are managed by
+# ddns-route53 (k8s/cluster-apps/ddns-route53), not here.
