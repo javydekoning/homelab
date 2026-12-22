@@ -19,7 +19,8 @@ spec:
       initContainers:
         - name: copylogging
           image: busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
-          command: ["sh", "-c", "cp /sourceconf/logging.json /config/logging.json"]
+          command:
+            ["sh", "-c", "cp /sourceconf/logging.json /config/logging.json"]
           volumeMounts:
             - name: logging
               mountPath: /sourceconf/
