@@ -23,7 +23,7 @@ spec:
           env:
             - name: TZ
               value: Europe/Amsterdam
-          image: b4bz/homer:latest@sha256:177d4e61c5ca0353ae54557485b233fad00b06c5de3a25a1c09416f25e573c4a
+          image: b4bz/homer:latest@sha256:8dfb24308e962e3fd0321d971103651263210ee591c85945bc05a9c755f65e92
           imagePullPolicy: IfNotPresent
           livenessProbe:
             exec:
