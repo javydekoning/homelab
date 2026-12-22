@@ -26,10 +26,7 @@ resource "aws_rolesanywhere_trust_anchor" "homelab" {
   }
 }
 
-################################################################################
 # External Secrets
-################################################################################
-
 resource "aws_iam_role" "external_secrets" {
   name = "${local.project}-ra-external-secrets"
 
@@ -75,10 +72,7 @@ resource "aws_rolesanywhere_profile" "external_secrets" {
   role_arns = [aws_iam_role.external_secrets.arn]
 }
 
-################################################################################
 # Outputs, needed for the rolesanywhere ConfigMap at bootstrap
-################################################################################
-
 output "rolesanywhere_trust_anchor_arn" {
   value = aws_rolesanywhere_trust_anchor.homelab.arn
 }
