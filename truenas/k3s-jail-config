@@ -72,22 +72,24 @@ initial_setup=#!/usr/bin/bash
   kustomize build --enable-helm . | kubectl apply --server-side -f -
 
   # Launch cluster critical resources
-  kubectl create ns external-secrets --dry-run=client -o yaml | kubectl apply -f -
-
   # IAM Roles Anywhere ARNs (tofu output in tf/rolesanywhere). Not secrets, but they
   # hold the AWS account id, so they stay out of git. External Secrets needs them to
   # log in, so it cannot fetch them itself.
   printf "%s" "Enter Roles Anywhere trust anchor ARN: "
   read TRUST_ANCHOR_ARN
-
-  printf "%s" "Enter external-secrets profile ARN: "
-  read PROFILE_ARN
-
   ACCOUNT_ID=$(echo "$TRUST_ANCHOR_ARN" | cut -d: -f5)
-  kubectl create configmap rolesanywhere -n external-secrets \
-    --from-literal=TRUST_ANCHOR_ARN="$TRUST_ANCHOR_ARN" \
-    --from-literal=PROFILE_ARN="$PROFILE_ARN" \
-    --from-literal=ROLE_ARN="arn:aws:iam::$ACCOUNT_ID:role/homelab-ra-external-secrets"
+
+  # One ConfigMap per workload. The namespace, role and profile share its name.
+  for WORKLOAD in external-secrets cert-manager ddns-route53; do
+    printf "%s" "Enter $WORKLOAD profile ARN: "
+    read PROFILE_ARN
+
+    kubectl create ns $WORKLOAD --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create configmap rolesanywhere -n $WORKLOAD \
+      --from-literal=TRUST_ANCHOR_ARN="$TRUST_ANCHOR_ARN" \
+      --from-literal=PROFILE_ARN="$PROFILE_ARN" \
+      --from-literal=ROLE_ARN="arn:aws:iam::$ACCOUNT_ID:role/homelab-ra-$WORKLOAD"
+  done
 
   # Label kube-system namespace for privileged containers for CSI drivers
   kubectl label namespace kube-system \

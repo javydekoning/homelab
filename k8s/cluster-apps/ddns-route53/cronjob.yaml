@@ -13,6 +13,8 @@ spec:
     spec:
       backoffLimit: 0
       ttlSecondsAfterFinished: 3600
+      # A stuck pod would block every later run (concurrencyPolicy: Forbid)
+      activeDeadlineSeconds: 120
       template:
         metadata:
           labels:
@@ -20,10 +22,52 @@ spec:
             app.kubernetes.io/name: ddns-route53
         spec:
           restartPolicy: Never
+          initContainers:
+            # Serves temporary AWS credentials (IAM Roles Anywhere) on localhost in
+            # the instance metadata (IMDSv2) format, which the AWS SDK picks up
+            - name: aws-signing-helper
+              image: public.ecr.aws/rolesanywhere/credential-helper:1.8.7-2026.12.11.17.54@sha256:0dcc7f1bc7630d3bea5c80b9073ac1e6df8da32d5c1ee5b57b2bae5314647ebf
+              restartPolicy: Always # native sidecar, so the Job still completes
+              args:
+                - serve
+                - --certificate=/certs/tls.crt
+                - --private-key=/certs/tls.key
+                - --trust-anchor-arn=$(TRUST_ANCHOR_ARN)
+                - --profile-arn=$(PROFILE_ARN)
+                - --role-arn=$(ROLE_ARN)
+              envFrom:
+                # Created by hand at bootstrap (truenas/k3s-jail-config): holds the account id
+                - configMapRef:
+                    name: rolesanywhere
+              resources:
+                requests:
+                  cpu: 5m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 65532
+                seccompProfile:
+                  type: RuntimeDefault
+              volumeMounts:
+                - name: client-cert
+                  mountPath: /certs
+                  readOnly: true
           containers:
             - name: ddns-route53
               image: ghcr.io/crazy-max/ddns-route53:3.0.0@sha256:35c47aca179a81c7eaee7ae0be909a3e50695860fd41be0281e0712dbb072b17
               imagePullPolicy: IfNotPresent
+              command: ["sh", "-c"]
+              args:
+                # The helper only listens once it has fetched its first credentials
+                - |
+                  for i in $(seq 50); do nc -z 127.0.0.1 9911 && break; sleep 0.2; done
+                  exec ddns-route53
               envFrom:
                 - configMapRef:
                     name: ddns-route53-envs
@@ -34,6 +78,8 @@ spec:
                   value: info
                 - name: LOG_JSON
                   value: "true"
+                - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
+                  value: http://127.0.0.1:9911
               volumeMounts:
                 - name: secret-volume
                   readOnly: true
@@ -43,3 +89,6 @@ spec:
             - name: secret-volume
               secret:
                 secretName: route-53-credentials-ddns
+            - name: client-cert
+              secret:
+                secretName: ddns-route53-client-tls
