@@ -2,9 +2,17 @@
 resource "aws_s3_bucket" "backup_bucket" {
   #ts:skip=AC_AWS_0214 We're intentionally disabling versioning. Kopia does that for us.
   bucket = "javydekoning-homelab-backup"
+  tags   = { Project = "homelab" }
 
   lifecycle {
     prevent_destroy = true
+  }
+}
+
+resource "aws_s3_bucket_versioning" "backup_bucket" {
+  bucket = aws_s3_bucket.backup_bucket.id
+  versioning_configuration {
+    status = "Disabled" # Kopia keeps its own history
   }
 }
 

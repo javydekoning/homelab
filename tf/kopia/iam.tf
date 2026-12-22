@@ -51,8 +51,9 @@ resource "aws_iam_user_group_membership" "backup_user_membership" {
 }
 
 # Create access key for the backup user
-# Note: The access key is securely stored in AWS Secrets Manager and not exposed in code
-# The secret is only accessed by the Kopia application through Kubernetes ExternalSecrets
+# Note: Kopia reads the key from the "kopia" property of k8s-homelab-secrets in
+# Secrets Manager, which is filled in by hand. The key was imported, so Terraform
+# does not know its secret.
 resource "aws_iam_access_key" "backup_user_access_key" {
   #ts:skip=AC_AWS_0133 Access keys are required for this application and are stored securely
   user = aws_iam_user.backup_user.name
