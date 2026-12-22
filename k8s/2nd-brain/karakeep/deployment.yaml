@@ -25,7 +25,9 @@ spec:
                 name: karakeep-config
             - secretRef:
                 name: karakeep-credentials
-          image: ghcr.io/karakeep-app/karakeep:release@sha256:b6edd18580d4db13093fcddc6cd1fafc9787524a265c4060352f34c91ca8c9d2
+          # Temporary: v0.36.0 plus optional S3 keys, until that is released upstream
+          # (karakeep-app/karakeep#3591). Then go back to ghcr.io/karakeep-app/karakeep.
+          image: ghcr.io/javydekoning/karakeep:0.36.0-s3chain@sha256:4606f858acb9395e08dec6611649db317f99f32debc5fc9600d1d9b7e6db5c5f
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
