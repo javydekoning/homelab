@@ -1,24 +1,24 @@
 {
-    "Serilog": {
-        "WriteTo": {
-            "0": {
-                "Name": "Logger",
+  "Serilog": {
+    "WriteTo": {
+      "0": {
+        "Name": "Logger",
+        "Args": {
+          "configureLogger": {
+            "WriteTo": [
+              {
+                "Name": "Console",
                 "Args": {
-                    "configureLogger": {
-                        "WriteTo": [
-                            {
-                                "Name": "Console",
-                                "Args": {
-                                    "formatter": {
-                                        "type": "Serilog.Templates.ExpressionTemplate, Serilog.Expressions",
-                                        "template": "{ {time: @t, level: @l, logger: SourceContext, thread: ThreadId, message: @m, exception: @x} }\n"
-                                    }
-                                }
-                            }
-                        ]
-                    }
+                  "formatter": {
+                    "type": "Serilog.Templates.ExpressionTemplate, Serilog.Expressions",
+                    "template": "{ {time: @t, level: @l, logger: SourceContext, thread: ThreadId, message: @m, exception: @x} }\n"
+                  }
                 }
-            }
+              }
+            ]
+          }
         }
+      }
     }
+  }
 }
