@@ -10,18 +10,7 @@ spec:
   provider:
     aws:
       service: SecretsManager
-      # define a specific role to limit access
-      # to certain secrets.
-      # role is a optional field that
-      # can be omitted for test purposes
       region: eu-west-1
-      auth:
-        secretRef:
-          accessKeyIDSecretRef:
-            namespace: external-secrets
-            name: awssm-secret
-            key: access-key
-          secretAccessKeySecretRef:
-            namespace: external-secrets
-            name: awssm-secret
-            key: secret-access-key
+      # No auth: block on purpose. The AWS SDK default chain then gets temporary
+      # credentials from the aws-signing-helper sidecar (values.yaml), which logs
+      # in with IAM Roles Anywhere. The role is defined in tf/rolesanywhere.
