@@ -72,12 +72,6 @@ spec:
                 - configMapRef:
                     name: ddns-route53-envs
               env:
-                - name: TZ
-                  value: "Europe/Amsterdam"
-                - name: LOG_LEVEL
-                  value: info
-                - name: LOG_JSON
-                  value: "true"
                 - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
                   value: http://127.0.0.1:9911
               volumeMounts:
