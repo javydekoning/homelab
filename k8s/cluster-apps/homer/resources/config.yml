@@ -128,11 +128,6 @@ services:
         subtitle: "Backups to s3"
         url: "https://kopia.k8s.javydekoning.com"
         target: "_blank"
-      - name: "Backrest"
-        logo: "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/svg/backrest.svg"
-        subtitle: "restic backups to s3"
-        url: "https://backrest.k8s.javydekoning.com"
-        target: "_blank"
   - name: "Code & Auth"
     icon: "fas fa-network-wired"
     items:
