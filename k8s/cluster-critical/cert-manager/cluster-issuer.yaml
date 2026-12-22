@@ -17,9 +17,5 @@ spec:
           cnameStrategy: Follow
           route53:
             region: eu-west-1
-            accessKeyIDSecretRef:
-              name: route-53-credentials-cert-manager
-              key: AWS_ACCESS_KEY_ID
-            secretAccessKeySecretRef:
-              name: route-53-credentials-cert-manager
-              key: AWS_SECRET_ACCESS_KEY
+            # No key on purpose: a ClusterIssuer then uses the AWS SDK default chain,
+            # which gets temporary credentials from the signing helper (values.yaml)
