@@ -17,3 +17,4 @@ resources:
   - certificate.yaml
   - cluster-issuer.yaml
   - private-ca.yaml
+  - client-certificate.yaml

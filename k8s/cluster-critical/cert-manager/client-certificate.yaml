@@ -1,0 +1,24 @@
+# Client certificate cert-manager uses to log in to AWS (IAM Roles Anywhere) for
+# the Route 53 DNS-01 challenge. It signs this itself with homelab-ca, which
+# needs no AWS credentials.
+# The commonName must match the role's trust policy in tf/rolesanywhere.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: cert-manager-client
+spec:
+  secretName: cert-manager-client-tls
+  commonName: cert-manager
+  # The signing helper warns below 30 days left, so renew well before that
+  duration: 2160h # 90 days
+  renewBefore: 1440h # 60 days
+  usages:
+    - digital signature
+    - client auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer

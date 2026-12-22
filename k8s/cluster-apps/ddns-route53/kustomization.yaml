@@ -4,6 +4,7 @@ namespace: ddns-route53
 resources:
   - cronjob.yaml
   - secret.yaml
+  - certificate.yaml
   - namespace.yaml
 configMapGenerator:
   - envs:
