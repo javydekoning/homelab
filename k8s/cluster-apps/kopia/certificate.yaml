@@ -4,6 +4,7 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: kopia-client
+  namespace: kopia
   annotations:
     # On a new cluster this app can sync before cert-manager's CRDs exist
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
