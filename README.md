@@ -40,18 +40,19 @@ _... And a little bit of_ ☁️ AWS, and GitHub Actions_ 🤖
 
 Today is automated via Jailmaker. Bootstrap script can be found in `truenas/k3s-jail-config`.
 
-## Dependency - AWS access for External Secrets
+## Dependency - AWS access with IAM Roles Anywhere
 
-External Secrets reads secrets prefixed `k8s` from AWS Secrets Manager. It has no
-access key: it logs in with [IAM Roles Anywhere](https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html).
-cert-manager's in-cluster CA (`homelab-ca`) signs a client certificate, and a
-signing helper sidecar exchanges it for temporary credentials. The trust anchor
-and role are in `tf/rolesanywhere`.
+External Secrets (secrets prefixed `k8s` in AWS Secrets Manager), cert-manager
+(Route 53 DNS-01) and ddns-route53 have no access key: they log in with
+[IAM Roles Anywhere](https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html).
+cert-manager's in-cluster CA (`homelab-ca`) signs a client certificate for each,
+and a signing helper sidecar exchanges it for temporary credentials. The trust
+anchor and one role per workload are in `tf/rolesanywhere`.
 
 Bootstrapping a new cluster takes two manual steps:
 
-1. The bootstrap script asks for the trust anchor and `external-secrets` profile
-   ARNs and stores them in a ConfigMap. Print them with
+1. The bootstrap script asks for the trust anchor ARN and one profile ARN per
+   workload, and stores them in `rolesanywhere` ConfigMaps. Print them with
    `tofu -chdir=tf/rolesanywhere output`.
 2. A new cluster has a new CA. Once `homelab-ca` is Ready, upload its public
    certificate from a machine with AWS admin access, and commit the new file:
@@ -61,9 +62,6 @@ kubectl -n cert-manager get secret homelab-ca \
   -o jsonpath='{.data.tls\.crt}' | base64 -d > tf/rolesanywhere/homelab-ca.pem
 tofu -chdir=tf/rolesanywhere apply
 ```
-
-Cert-Manager and DDNS still use an access key for Route 53, which External
-Secrets delivers.
 
 ## Backup & Restore
 
