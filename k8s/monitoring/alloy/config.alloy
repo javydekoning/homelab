@@ -257,6 +257,29 @@ loki.process "pod_logs" {
     }
   }
 
+  // aws_signing_helper (IAM Roles Anywhere sidecar, any namespace) logs through
+  // Go's "log" package without a level. Its "warning: " lines are detected by
+  // Loki as-is; unknown lines stay unknown.
+  stage.match {
+    selector = `{container="aws-signing-helper"} |~ "^\\S+ \\S+ (Local server started|Make it available to the sdk|export AWS_EC2_METADATA_SERVICE_ENDPOINT|removed an expired token|Shutting down server)"`
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+  }
+
+  stage.match {
+    selector = `{container="aws-signing-helper"} |~ "^\\S+ \\S+ (failed to |Server forced to shutdown|Httpserver: )"`
+
+    stage.static_labels {
+      values = {
+        level = "error",
+      }
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Per-app stages
   // ---------------------------------------------------------------------------

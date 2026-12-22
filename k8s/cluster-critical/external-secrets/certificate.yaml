@@ -10,8 +10,10 @@ metadata:
 spec:
   secretName: external-secrets-client-tls
   commonName: external-secrets
-  duration: 720h # 30 days
-  renewBefore: 240h
+  # The signing helper warns below 30 days left, so renew well before that. Also
+  # leaves 60 days of slack if the cluster is switched off.
+  duration: 2160h # 90 days
+  renewBefore: 1440h # 60 days
   usages:
     - digital signature
     - client auth
