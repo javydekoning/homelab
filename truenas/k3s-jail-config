@@ -80,7 +80,7 @@ initial_setup=#!/usr/bin/bash
   ACCOUNT_ID=$(echo "$TRUST_ANCHOR_ARN" | cut -d: -f5)
 
   # One ConfigMap per workload. The namespace, role and profile share its name.
-  for WORKLOAD in external-secrets cert-manager ddns-route53 karakeep backrest; do
+  for WORKLOAD in external-secrets cert-manager ddns-route53 karakeep backrest kopia; do
     printf "%s" "Enter $WORKLOAD profile ARN: "
     read PROFILE_ARN
 

@@ -4,9 +4,14 @@ resources:
   - ns.yaml
   - ingress.yaml
   - external-secret.yaml
+  - certificate.yaml
 
 configMapGenerator:
   - name: kopiaignore
     namespace: kopia
     files:
       - kopiaignore
+  - name: credentials-url
+    namespace: kopia
+    files:
+      - credentials-url.sh
