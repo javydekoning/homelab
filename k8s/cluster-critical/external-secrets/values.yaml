@@ -1,3 +1,49 @@
 serviceMonitor:
   # -- Specifies whether to create a ServiceMonitor resource for collecting Prometheus metrics
   enabled: true
+
+# Log in to AWS with IAM Roles Anywhere: the helper serves temporary credentials on
+# localhost in the instance metadata (IMDSv2) format, which the AWS SDK picks up.
+# Only the controller talks to AWS, not the webhook or cert-controller.
+extraEnv:
+  - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
+    value: http://127.0.0.1:9911
+
+extraContainers:
+  - name: aws-signing-helper
+    image: public.ecr.aws/rolesanywhere/credential-helper:1.8.7-2026.12.11.17.54@sha256:0dcc7f1bc7630d3bea5c80b9073ac1e6df8da32d5c1ee5b57b2bae5314647ebf
+    args:
+      - serve
+      - --certificate=/certs/tls.crt
+      - --private-key=/certs/tls.key
+      - --trust-anchor-arn=$(TRUST_ANCHOR_ARN)
+      - --profile-arn=$(PROFILE_ARN)
+      - --role-arn=$(ROLE_ARN)
+    envFrom:
+      # Created by hand at bootstrap (truenas/k3s-jail-config): holds the account id
+      - configMapRef:
+          name: rolesanywhere
+    resources:
+      requests:
+        cpu: 5m
+        memory: 16Mi
+      limits:
+        memory: 64Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 65532
+      seccompProfile:
+        type: RuntimeDefault
+    volumeMounts:
+      - name: client-cert
+        mountPath: /certs
+        readOnly: true
+
+extraVolumes:
+  - name: client-cert
+    secret:
+      secretName: external-secrets-client-tls

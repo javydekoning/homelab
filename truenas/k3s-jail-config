@@ -82,6 +82,21 @@ initial_setup=#!/usr/bin/bash
   kubectl create secret generic awssm-secret -n external-secrets \
     --from-literal=access-key=$ACCESS_KEY --from-literal=secret-access-key=$SECRET_KEY
 
+  # IAM Roles Anywhere ARNs (tofu output in tf/rolesanywhere). Not secrets, but they
+  # hold the AWS account id, so they stay out of git. External Secrets needs them to
+  # log in, so it cannot fetch them itself.
+  printf "%s" "Enter Roles Anywhere trust anchor ARN: "
+  read TRUST_ANCHOR_ARN
+
+  printf "%s" "Enter external-secrets profile ARN: "
+  read PROFILE_ARN
+
+  ACCOUNT_ID=$(echo "$TRUST_ANCHOR_ARN" | cut -d: -f5)
+  kubectl create configmap rolesanywhere -n external-secrets \
+    --from-literal=TRUST_ANCHOR_ARN="$TRUST_ANCHOR_ARN" \
+    --from-literal=PROFILE_ARN="$PROFILE_ARN" \
+    --from-literal=ROLE_ARN="arn:aws:iam::$ACCOUNT_ID:role/homelab-ra-external-secrets"
+
   # Label kube-system namespace for privileged containers for CSI drivers
   kubectl label namespace kube-system \
     pod-security.kubernetes.io/enforce=privileged \
@@ -94,6 +109,9 @@ initial_setup=#!/usr/bin/bash
   # symlink /etc/rancher/k3s/k3s.yaml -> /root/.kube/config
   mkdir -p /root/.kube
   ln -sf /etc/rancher/k3s/k3s.yaml /root/.kube/config
+
+  echo "A new cluster has a new CA. From your laptop, export homelab-ca and apply"
+  echo "tf/rolesanywhere (see the header of rolesanywhere.tf), or AWS logins fail."
 
   # Run Ansible again
   cd ~/dotfiles

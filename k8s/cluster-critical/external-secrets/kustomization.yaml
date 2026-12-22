@@ -14,3 +14,4 @@ helmCharts:
 resources:
   - ns.yaml
   - config.yaml
+  - certificate.yaml
