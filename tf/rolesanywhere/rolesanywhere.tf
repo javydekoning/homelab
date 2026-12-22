@@ -190,6 +190,53 @@ resource "aws_rolesanywhere_profile" "ddns_route53" {
   role_arns = [aws_iam_role.ddns_route53.arn]
 }
 
+# Karakeep
+resource "aws_iam_role" "karakeep" {
+  name = "${local.project}-ra-karakeep"
+
+  # Only a certificate from our trust anchor with this commonName can assume it
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "rolesanywhere.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
+      Condition = {
+        ArnEquals    = { "aws:SourceArn" = aws_rolesanywhere_trust_anchor.homelab.arn }
+        StringEquals = { "aws:PrincipalTag/x509Subject/CN" = "karakeep" }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "karakeep" {
+  name = "karakeep"
+  role = aws_iam_role.karakeep.id
+
+  # The asset bucket only
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = "arn:aws:s3:::javydekoning-karakeep"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "arn:aws:s3:::javydekoning-karakeep/*"
+      },
+    ]
+  })
+}
+
+resource "aws_rolesanywhere_profile" "karakeep" {
+  name      = "${local.project}-ra-karakeep"
+  enabled   = true
+  role_arns = [aws_iam_role.karakeep.arn]
+}
+
 # Outputs, needed for the rolesanywhere ConfigMap at bootstrap
 output "rolesanywhere_trust_anchor_arn" {
   value = aws_rolesanywhere_trust_anchor.homelab.arn
@@ -200,6 +247,7 @@ output "rolesanywhere_profile_arns" {
     "external-secrets" = aws_rolesanywhere_profile.external_secrets.arn
     "cert-manager"     = aws_rolesanywhere_profile.cert_manager.arn
     "ddns-route53"     = aws_rolesanywhere_profile.ddns_route53.arn
+    "karakeep"         = aws_rolesanywhere_profile.karakeep.arn
   }
 }
 
@@ -208,5 +256,6 @@ output "rolesanywhere_role_arns" {
     "external-secrets" = aws_iam_role.external_secrets.arn
     "cert-manager"     = aws_iam_role.cert_manager.arn
     "ddns-route53"     = aws_iam_role.ddns_route53.arn
+    "karakeep"         = aws_iam_role.karakeep.arn
   }
 }
