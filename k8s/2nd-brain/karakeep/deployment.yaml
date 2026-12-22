@@ -25,6 +25,10 @@ spec:
                 name: karakeep-config
             - secretRef:
                 name: karakeep-credentials
+          env:
+            # Temporary credentials from the aws-signing-helper sidecar
+            - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
+              value: http://127.0.0.1:9911
           # Temporary: v0.36.0 plus optional S3 keys, until that is released upstream
           # (karakeep-app/karakeep#3591). Then go back to ghcr.io/karakeep-app/karakeep.
           image: ghcr.io/javydekoning/karakeep:0.36.0-s3chain@sha256:4606f858acb9395e08dec6611649db317f99f32debc5fc9600d1d9b7e6db5c5f
@@ -75,6 +79,41 @@ spec:
           volumeMounts:
             - mountPath: /meili_data
               name: meili-data
+        # Serves temporary AWS credentials (IAM Roles Anywhere) on localhost in the
+        # instance metadata (IMDSv2) format. Chrome shares this localhost, so code
+        # running inside Chrome could also get them (accepted risk).
+        - name: aws-signing-helper
+          image: public.ecr.aws/rolesanywhere/credential-helper:1.8.7-2026.12.11.17.54@sha256:0dcc7f1bc7630d3bea5c80b9073ac1e6df8da32d5c1ee5b57b2bae5314647ebf
+          args:
+            - serve
+            - --certificate=/certs/tls.crt
+            - --private-key=/certs/tls.key
+            - --trust-anchor-arn=$(TRUST_ANCHOR_ARN)
+            - --profile-arn=$(PROFILE_ARN)
+            - --role-arn=$(ROLE_ARN)
+          envFrom:
+            # Created by hand at bootstrap (truenas/k3s-jail-config): holds the account id
+            - configMapRef:
+                name: rolesanywhere
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: client-cert
+              mountPath: /certs
+              readOnly: true
       restartPolicy: Always
       volumes:
         - name: appdata
@@ -85,3 +124,6 @@ spec:
           hostPath:
             path: /config/karakeep/meili
             type: DirectoryOrCreate
+        - name: client-cert
+          secret:
+            secretName: karakeep-client-tls
