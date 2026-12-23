@@ -1,0 +1,40 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dvr
+
+resources:
+  - ../../base/
+
+images:
+  - name: app
+    newName: sportarr/sportarr
+    newTag: 4.1.17.1127@sha256:247165c7b681cda4d2039745c9df2631a637e57aa822af6f952bde4f7c9920ba
+
+configMapGenerator:
+  - name: env-configmap
+    literals:
+      - PUID=911
+      - PGID=911
+      - TZ=Europe/Amsterdam
+
+namePrefix: sportarr-
+
+labels:
+  - includeSelectors: true
+    pairs:
+      app: sportarr
+  - pairs:
+      app.kubernetes.io/name: sportarr
+
+patches:
+  - path: deployment-patch.yaml
+  - path: service-patch.yaml
+  - path: ingress-patch.yaml
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/name
+        value: sportarr
+    target:
+      kind: Deployment
+      name: deployment
