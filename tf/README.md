@@ -5,7 +5,7 @@ state in the `javydekoning-iac` S3 bucket, so they are planned and applied
 separately.
 
 | Module                          | Purpose                                                |
-| ------------------------------- | ------------------------------------------------------ |
+|---------------------------------|--------------------------------------------------------|
 | [homelab](homelab/)             | DNS: the `javydekoning.com` zone and its fixed records |
 | [kopia](kopia/)                 | Storage for the Kopia backups                          |
 | [rolesanywhere](rolesanywhere/) | AWS access for workloads in the cluster, without keys  |
@@ -49,7 +49,7 @@ The module holds one trust anchor, and a role and profile per workload. A role
 can only be assumed with a certificate from that CA whose common name matches.
 
 | Role                          | May                                                  |
-| ----------------------------- | ---------------------------------------------------- |
+|-------------------------------|------------------------------------------------------|
 | `homelab-ra-external-secrets` | Read Secrets Manager secrets named `k8s*`            |
 | `homelab-ra-cert-manager`     | Write `_acme-challenge` TXT records (DNS-01)         |
 | `homelab-ra-ddns-route53`     | Update the `wg`, `lab` and `*.lab` A records         |
