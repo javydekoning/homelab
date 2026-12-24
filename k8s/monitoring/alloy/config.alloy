@@ -1270,6 +1270,57 @@ loki.process "pod_logs" {
     }
   }
 
+  // sportarr: Serilog with the console template hard-coded in the app
+  // ('[2026-12-24 14:48:00.064 +01:00] [INF] message'), so there is no JSON or
+  // level-name option to set instead. Exception traces and the indexer JSON it
+  // dumps are folded into the log line above them; the few plain Console prints
+  // start with '[Sportarr' and have no level.
+  stage.match {
+    selector = `{namespace="dvr", container="sportarr"}`
+
+    stage.multiline {
+      firstline = `^\[(\d{4}-\d{2}-\d{2} |Sportarr)`
+      max_lines = 500
+    }
+
+    stage.static_labels {
+      values = {
+        level = "info",
+      }
+    }
+
+    stage.match {
+      selector = `{namespace="dvr", container="sportarr"} |~ "^\\[\\d{4}-"`
+
+      stage.regex {
+        expression = `^\[\d{4}-\d{2}-\d{2} [^\]]+\] \[(?P<lvl>VRB|DBG|INF|WRN|ERR|FTL)\]`
+      }
+
+      stage.template {
+        source = "level"
+        template = `{{ if eq .lvl "VRB" }}trace{{ else if eq .lvl "DBG" }}debug{{ else if eq .lvl "WRN" }}warn{{ else if eq .lvl "ERR" }}error{{ else if eq .lvl "FTL" }}fatal{{ else }}info{{ end }}`
+      }
+
+      stage.labels {
+        values = {
+          level = "",
+        }
+      }
+    }
+
+    // '[SportarrAPI] Retry 1 after 43.0s (TooManyRequests)' and
+    // '[Sportarr] Warning: ...'.
+    stage.match {
+      selector = `{namespace="dvr", container="sportarr"} |~ "^\\[(SportarrAPI\\] Retry |Sportarr\\] Warning:)"`
+
+      stage.static_labels {
+        values = {
+          level = "warn",
+        }
+      }
+    }
+  }
+
   forward_to = [loki.write.default.receiver]
 }
 
