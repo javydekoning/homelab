@@ -1321,6 +1321,29 @@ loki.process "pod_logs" {
     }
   }
 
+  // k8s-sidecar in Grafana and Loki: it logs JSON, but Python tracebacks go out
+  // as plain lines with no level (e.g. API server read timeouts), so fold them
+  // into the log line above. Its 'sidecar-reload' lines start with a timestamp
+  // instead of '{'. The level is set here because a JSON line with a traceback
+  // appended no longer parses as JSON.
+  stage.match {
+    selector = `{namespace="monitoring", container=~"grafana-sc-.*|loki-sc-rules"}`
+
+    stage.multiline {
+      firstline = `^(\{|\d{4}-\d{2}-\d{2}T)`
+    }
+
+    stage.regex {
+      expression = `^(?:\{.*?"level": "|\d{4}-\d{2}-\d{2}T\S+ )(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL)`
+    }
+
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+
   forward_to = [loki.write.default.receiver]
 }
 
