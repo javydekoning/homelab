@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: sparkyfitness-frontend
-          image: codewithcj/sparkyfitness:latest@sha256:155cb6ad2cc0de06007199f5ba7628c37bdeedbe10068527d855e6f2fc961837
+          image: codewithcj/sparkyfitness:latest@sha256:bd1d8d6d051636b6b1ec53f2c2e42d85693976e6d428a1f5ff1878785f358d2b
           ports:
             - containerPort: 3004
         - name: sparkyfitness
