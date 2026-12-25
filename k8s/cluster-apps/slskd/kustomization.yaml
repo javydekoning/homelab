@@ -7,8 +7,12 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - external-secret.yaml
 
 configMapGenerator:
   - envs:
       - ./resources/slskd.env
     name: slskd-envs
+  - files:
+      - ./resources/slskd.yml
+    name: slskd-config

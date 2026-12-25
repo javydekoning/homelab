@@ -1,0 +1,78 @@
+# https://github.com/slskd/slskd/blob/master/docs/config.md
+# The Soulseek login comes from the slskd-credentials secret. Don't add it
+# here: this file overrides environment variables.
+
+# The file is mounted read-only from git.
+remote_configuration: false
+
+directories:
+  incomplete: /downloads/downloading
+  downloads: /downloads/complete
+
+shares:
+  directories:
+    - "[Music]/shared"
+  filters:
+    - \.ini$
+    - Thumbs\.db$
+    - \.DS_Store$
+    - /\._[^/]*$ # macOS resource forks
+    - \.(part|tmp)$
+  cache:
+    # Minutes. New files in the share are only offered after a rescan.
+    retention: 60
+
+transfers:
+  upload:
+    slots: 20
+  download:
+    retry:
+      partial: resume
+      attempts: 5
+      delay: 5000
+      max_delay: 60000
+  groups:
+    default:
+      upload:
+        priority: 500
+        strategy: roundrobin
+        slots: 20
+    # Users who share nothing wait behind everyone else.
+    leechers:
+      thresholds:
+        files: 1
+        directories: 1
+      upload:
+        priority: 999
+        strategy: roundrobin
+        slots: 2
+
+filters:
+  search:
+    request:
+      - ^.{1,2}$
+
+soulseek:
+  listen_port: 50300
+
+# Only clears history in the UI and database. Never set retention.files, which
+# deletes downloaded files from disk.
+retention:
+  search: 10080 # 7 days
+  transfers:
+    upload:
+      succeeded: 10080
+      errored: 1440
+      cancelled: 60
+    download:
+      succeeded: 10080
+      errored: 20160
+      cancelled: 60
+  logs: 30 # days
+
+web:
+  port: 5030
+  https:
+    disabled: true
+  authentication:
+    disabled: true

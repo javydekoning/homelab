@@ -19,6 +19,14 @@ spec:
         app: slskd
         app.kubernetes.io/name: slskd
     spec:
+      initContainers:
+        # The entrypoint only chowns /app itself, not the databases and logs in it.
+        - name: fix-ownership
+          image: ghcr.io/slskd/slskd:latest@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
+          command: ["chown", "-R", "911:911", "/app"]
+          volumeMounts:
+            - name: appdata
+              mountPath: /app
       containers:
         - name: slskd
           image: ghcr.io/slskd/slskd:latest@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
@@ -26,6 +34,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: slskd-envs
+            - secretRef:
+                name: slskd-credentials
           ports:
             - containerPort: 5030
               name: http
@@ -54,7 +64,7 @@ spec:
               cpu: 50m
               memory: 128Mi
             limits:
-              cpu: 500m
+              cpu: "1"
               memory: 512Mi
           volumeMounts:
             - name: appdata
@@ -63,6 +73,10 @@ spec:
               mountPath: /downloads
             - name: shared
               mountPath: /shared
+              readOnly: true
+            - name: config
+              mountPath: /etc/slskd
+              readOnly: true
       restartPolicy: Always
       volumes:
         - name: appdata
@@ -75,5 +89,8 @@ spec:
             type: DirectoryOrCreate
         - name: shared
           hostPath:
-            path: /downloads/music
+            path: /downloads/music/shared
             type: DirectoryOrCreate
+        - name: config
+          configMap:
+            name: slskd-config
