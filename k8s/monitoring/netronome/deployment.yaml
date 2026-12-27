@@ -28,7 +28,7 @@ spec:
         fsGroup: 0
       containers:
         - name: netronome
-          image: ghcr.io/autobrr/netronome:latest@sha256:6fca12258fd3290e532c49d6853f8078db4af8fd9602fe085168b812fffb14f5
+          image: ghcr.io/autobrr/netronome:latest@sha256:31bbd3a278f37fbee67fedbdbc42c06a896827250bf15b9e78c66a8ed27c6b5e
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 7575
