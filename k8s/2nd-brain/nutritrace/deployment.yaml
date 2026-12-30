@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: nutritrace
-          image: ghcr.io/traceapps/nutritrace:latest@sha256:9e8883b959ce72923be66c529e0fc2e8f2e931c8d605915a84dab684c0987363
+          image: ghcr.io/traceapps/nutritrace:latest@sha256:0be38f842896a4010325d95c4fa5a653be80c971be1ce884b452fca002b8bf23
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
