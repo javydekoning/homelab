@@ -34,7 +34,7 @@ spec:
             - name: udev
               mountPath: /run/udev
         - name: zigbee2mqtt-exporter
-          image: ghcr.io/d0ugal/zigbee2mqtt-exporter:latest@sha256:9ee76b16ec8fc2cf3dd7edf0f99fa19f86a853deb3e471b2209b2b9bf50c8b57
+          image: ghcr.io/d0ugal/zigbee2mqtt-exporter:latest@sha256:bf0d47dfb6b4f8d215f5c5097c2b6f95cff49d887142d91e2757ef3f8c4075a7
           ports:
             - name: metrics
               containerPort: 8087
