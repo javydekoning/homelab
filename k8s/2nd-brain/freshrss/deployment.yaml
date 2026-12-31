@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: freshrss
-          image: ghcr.io/freshrss/freshrss:edge@sha256:ae780465206dca904dae082267af2ca4709a91ba7cd4bad79b5c576771926b1a
+          image: ghcr.io/freshrss/freshrss:edge@sha256:e15cb968866a0a3dbf0f6e2c97e1378ac812d32e8f17cad82adbdce61307cbf2
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
