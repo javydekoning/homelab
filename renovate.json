@@ -13,6 +13,11 @@
   },
   "packageRules": [
     {
+      "description": "Temporary: evcc rolled back to 0.321.1 because 0.322.0 crashloops. Remove to resume updates",
+      "matchPackageNames": ["evcc/evcc"],
+      "enabled": false
+    },
+    {
       "description": "Temporary Karakeep test build. A rebuild reuses the tag, so never update it automatically",
       "matchPackageNames": ["ghcr.io/javydekoning/karakeep"],
       "enabled": false
